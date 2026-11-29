@@ -124,7 +124,7 @@ Members may contribute outside their area. These areas guide the allocation; the
 | 065 | 3.17 | Create the profile service, controller and routes | Nabila Azam | Authentication API, sessions, roles, profile API | deferred (FYP 2) |  |
 | 066 | 3.18 | Test the profile API | Nabila Azam | Authentication API, sessions, roles, profile API | deferred (FYP 2) |  |
 | 067 | 3.19 | Create the auth and user API modules | Shumail Mirzaa | Frontend auth modules, AuthContext, UI components, layout | completed | Shumail Mirzaa (owner; auth and user API modules with FYP 1 mock mode, manual API checks, commit, push and PR #42 from the `shumailmizaa-ops` account; squash commit 5ef131c); Khadija Gulzar (PR #42 review and approval); Claude assisted; mock data in `client/src/mocks/` per Issue #21 D8 |
-| 068 | 3.20 | Create the AuthContext | Shumail Mirzaa | Frontend auth modules, AuthContext, UI components, layout | planned |  |
+| 068 | 3.20 | Create the AuthContext | Shumail Mirzaa | Frontend auth modules, AuthContext, UI components, layout | completed | Shumail Mirzaa (owner; AuthContext and `useAuth()` hook, manual checks, commit, push and PR #44 from the `shumailmizaa-ops` account; squash commit 64911b3); Khadija Gulzar (PR #44 review and approval); Claude assisted |
 | 069 | 3.21 | Create the shared form components | Shumail Mirzaa | Frontend auth modules, AuthContext, UI components, layout | planned |  |
 | 070 | 3.22 | Create the app layout | Shumail Mirzaa | Frontend auth modules, AuthContext, UI components, layout | planned |  |
 | 071 | 3.23 | Build the Register page | Nabila Azam | Register and Login pages, route guards (Issue #1) | planned |  |
