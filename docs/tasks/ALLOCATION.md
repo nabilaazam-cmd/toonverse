@@ -123,7 +123,7 @@ Members may contribute outside their area. These areas guide the allocation; the
 | 064 | 3.16 | Test sessions and middleware | Nabila Azam | Authentication API, sessions, roles, profile API | deferred (FYP 2) |  |
 | 065 | 3.17 | Create the profile service, controller and routes | Nabila Azam | Authentication API, sessions, roles, profile API | deferred (FYP 2) |  |
 | 066 | 3.18 | Test the profile API | Nabila Azam | Authentication API, sessions, roles, profile API | deferred (FYP 2) |  |
-| 067 | 3.19 | Create the auth and user API modules | Shumail Mirzaa | Frontend auth modules, AuthContext, UI components, layout | planned |  |
+| 067 | 3.19 | Create the auth and user API modules | Shumail Mirzaa | Frontend auth modules, AuthContext, UI components, layout | completed | Shumail Mirzaa (owner; auth and user API modules with FYP 1 mock mode, manual API checks, commit, push and PR #42 from the `shumailmizaa-ops` account; squash commit 5ef131c); Khadija Gulzar (PR #42 review and approval); Claude assisted; mock data in `client/src/mocks/` per Issue #21 D8 |
 | 068 | 3.20 | Create the AuthContext | Shumail Mirzaa | Frontend auth modules, AuthContext, UI components, layout | planned |  |
 | 069 | 3.21 | Create the shared form components | Shumail Mirzaa | Frontend auth modules, AuthContext, UI components, layout | planned |  |
 | 070 | 3.22 | Create the app layout | Shumail Mirzaa | Frontend auth modules, AuthContext, UI components, layout | planned |  |
