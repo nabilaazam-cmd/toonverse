@@ -22,9 +22,9 @@ Members may contribute outside their area. These areas guide the allocation; the
 
 | Member | Total | Planning 001–011 | MVP build 012–186 | After MVP 187–284 |
 |---|---|---|---|---|
-| Nabila Azam | 96 | 2 | 58 | 36 |
-| Khadija Gulzar | 94 | 6 | 60 | 28 |
-| Shumail Mirzaa | 94 | 3 | 57 | 34 |
+| Nabila Azam | 101 | 2 | 63 | 36 |
+| Khadija Gulzar | 103 | 6 | 69 | 28 |
+| Shumail Mirzaa | 80 | 3 | 43 | 34 |
 | **All** | **284** | 11 | 175 | 98 |
 
 ## Shared tasks (one primary owner; every contribution recorded)
@@ -131,7 +131,7 @@ Members may contribute outside their area. These areas guide the allocation; the
 | 072 | 3.24 | Build the Login page | Nabila Azam | Register and Login pages, route guards (Issue #1) | planned |  |
 | 073 | 3.25 | Create the route guards | Nabila Azam | Register and Login pages, route guards (Issue #1) | planned |  |
 | 074 | 3.26 | Build the Profile page | Khadija Gulzar | Profile page | planned |  |
-| 075 | 3.27 | Add Guest Mode | Shumail Mirzaa | Guest mode and auth component tests | planned |  |
+| 075 | 3.27 | Add Guest Mode | Nabila Azam | Guest mode and auth component tests | planned |  |
 | 076 | 3.28 | Write the auth component tests | Shumail Mirzaa | Guest mode and auth component tests | planned |  |
 | 077 | 3.29 | Test the complete authentication flow by hand | Nabila Azam | Authentication flow test | planned |  |
 | 078 | 4.1 | Create the ownership and id helpers | Nabila Azam | Ownership and ID-validation middleware: access security | deferred (FYP 2) |  |
@@ -142,10 +142,10 @@ Members may contribute outside their area. These areas guide the allocation; the
 | 083 | 4.6 | Create the episode controller, rules and routes | Khadija Gulzar | Series and episode services and APIs | deferred (FYP 2) |  |
 | 084 | 4.7 | Test the episode API | Khadija Gulzar | Series and episode services and APIs | deferred (FYP 2) |  |
 | 085 | 4.8 | Fix episode numbering conflicts | Khadija Gulzar | Series and episode services and APIs | deferred (FYP 2) |  |
-| 086 | 4.9 | Create the remaining shared UI components | Shumail Mirzaa | UI kit, dashboard, create-series modal | planned |  |
-| 087 | 4.10 | Create the series and episode API modules | Shumail Mirzaa | UI kit, dashboard, create-series modal | planned |  |
-| 088 | 4.11 | Build the Dashboard page | Shumail Mirzaa | UI kit, dashboard, create-series modal | planned |  |
-| 089 | 4.12 | Build the Create Series modal | Shumail Mirzaa | UI kit, dashboard, create-series modal | planned |  |
+| 086 | 4.9 | Create the remaining shared UI components | Khadija Gulzar | UI kit, dashboard, create-series modal | planned |  |
+| 087 | 4.10 | Create the series and episode API modules | Khadija Gulzar | UI kit, dashboard, create-series modal | planned |  |
+| 088 | 4.11 | Build the Dashboard page | Khadija Gulzar | UI kit, dashboard, create-series modal | planned |  |
+| 089 | 4.12 | Build the Create Series modal | Khadija Gulzar | UI kit, dashboard, create-series modal | planned |  |
 | 090 | 4.13 | Build the Series page | Khadija Gulzar | Series page, episode actions, workspace shell | planned |  |
 | 091 | 4.14 | Add episode actions | Khadija Gulzar | Series page, episode actions, workspace shell | planned |  |
 | 092 | 4.15 | Add the delete series flow | Khadija Gulzar | Series page, episode actions, workspace shell | planned |  |
@@ -154,8 +154,8 @@ Members may contribute outside their area. These areas guide the allocation; the
 | 095 | 5.1 | Create the note service | Khadija Gulzar | Notes API | deferred (FYP 2) |  |
 | 096 | 5.2 | Create the notes controller, rules and routes | Khadija Gulzar | Notes API | deferred (FYP 2) |  |
 | 097 | 5.3 | Test the notes API | Khadija Gulzar | Notes API | deferred (FYP 2) |  |
-| 098 | 5.4 | Build the Notes step | Shumail Mirzaa | Notes page | planned |  |
-| 099 | 5.5 | Test the notes flow by hand | Shumail Mirzaa | Notes page | planned |  |
+| 098 | 5.4 | Build the Notes step | Khadija Gulzar | Notes page | planned |  |
+| 099 | 5.5 | Test the notes flow by hand | Khadija Gulzar | Notes page | planned |  |
 | 100 | 6.4 | Create the canvas module structure | Shumail Mirzaa | Canvas engine: tools, layers, undo/redo | planned |  |
 | 101 | 6.5 | Create the scene reducer | Shumail Mirzaa | Canvas engine: tools, layers, undo/redo | planned |  |
 | 102 | 6.6 | Create the undo/redo history | Shumail Mirzaa | Canvas engine: tools, layers, undo/redo | planned |  |
@@ -220,13 +220,13 @@ Members may contribute outside their area. These areas guide the allocation; the
 | 161 | 8.15 | Fix save bugs | Nabila Azam | Save tests and fixes | planned |  |
 | 162 | 9.1 | Create the preview endpoint | Khadija Gulzar | Preview API | deferred (FYP 2) |  |
 | 163 | 9.2 | Test the preview endpoint | Khadija Gulzar | Preview API | deferred (FYP 2) |  |
-| 164 | 9.3 | Create the read-only panel renderer | Shumail Mirzaa | Panel renderer and preview step | planned |  |
-| 165 | 9.4 | Build the Preview step | Shumail Mirzaa | Panel renderer and preview step | planned |  |
+| 164 | 9.3 | Create the read-only panel renderer | Khadija Gulzar | Panel renderer and preview step | planned |  |
+| 165 | 9.4 | Build the Preview step | Khadija Gulzar | Panel renderer and preview step | planned |  |
 | 166 | 9.5 | Create the offscreen render utility | Khadija Gulzar | Render, PNG and PDF device download (D2) | planned |  |
 | 167 | 9.6 | Export as PNG | Khadija Gulzar | Render, PNG and PDF device download (D2) | planned |  |
 | 168 | 9.7 | Export as PDF | Khadija Gulzar | Render, PNG and PDF device download (D2) | planned |  |
 | 169 | 9.8 | Add export file names | Khadija Gulzar | Render, PNG and PDF device download (D2) | planned |  |
-| 170 | 9.9 | Build the export menu | Shumail Mirzaa | Export menu and browser tests | planned |  |
+| 170 | 9.9 | Build the export menu | Khadija Gulzar | Export menu and browser tests | planned |  |
 | 171 | 9.10 | Test exports in three browsers | Shumail Mirzaa | Export menu and browser tests | planned |  |
 | 172 | 10.1 | Create the rendered image upload endpoint | Nabila Azam | Publishing (render upload, publish, unpublish) | deferred (FYP 2) |  |
 | 173 | 10.2 | Create the publish service | Nabila Azam | Publishing (render upload, publish, unpublish) | deferred (FYP 2) |  |
@@ -236,12 +236,12 @@ Members may contribute outside their area. These areas guide the allocation; the
 | 177 | 10.6 | Create the Discover endpoint | Khadija Gulzar | Discover and public read queries | deferred (FYP 2) |  |
 | 178 | 10.7 | Create the public read endpoints | Khadija Gulzar | Discover and public read queries | deferred (FYP 2) |  |
 | 179 | 10.8 | Test Discover and read APIs | Khadija Gulzar | Discover and public read queries | deferred (FYP 2) |  |
-| 180 | 10.9 | Build the Discover page | Shumail Mirzaa | Discover (home), series reader, Reader view (Issue #2) | planned |  |
-| 181 | 10.10 | Build the series reader page | Shumail Mirzaa | Discover (home), series reader, Reader view (Issue #2) | planned |  |
-| 182 | 10.11 | Build the Reader view | Shumail Mirzaa | Discover (home), series reader, Reader view (Issue #2) | planned |  |
+| 180 | 10.9 | Build the Discover page | Nabila Azam | Discover (home), series reader, Reader view (Issue #2) | planned |  |
+| 181 | 10.10 | Build the series reader page | Nabila Azam | Discover (home), series reader, Reader view (Issue #2) | planned |  |
+| 182 | 10.11 | Build the Reader view | Nabila Azam | Discover (home), series reader, Reader view (Issue #2) | planned |  |
 | 183 | 10.12 | Create the favorites service and routes | Khadija Gulzar | Favorites API | deferred (FYP 2) |  |
 | 184 | 10.13 | Test the favorites API | Khadija Gulzar | Favorites API | deferred (FYP 2) |  |
-| 185 | 10.14 | Build the favorite button and Favorites page | Shumail Mirzaa | Favorites UI | planned |  |
+| 185 | 10.14 | Build the favorite button and Favorites page | Nabila Azam | Favorites UI | planned |  |
 | 186 | 10.15 | Test the creator-to-reader flow | Nabila Azam | Creator-to-reader flow test | planned |  |
 | 187 | 5.6 | Configure OpenAI | Nabila Azam | OpenAI configuration, prompts, service: external API and secret key | deferred (FYP 2) |  |
 | 188 | 5.7 | Create the prompt builder | Nabila Azam | OpenAI configuration, prompts, service: external API and secret key | deferred (FYP 2) |  |
