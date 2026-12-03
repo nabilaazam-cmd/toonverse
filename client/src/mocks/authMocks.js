@@ -13,7 +13,13 @@ import { ApiRequestError } from '../api/client.js';
 // Only the id is stored here, never a password.
 const SESSION_KEY = 'toonverse-mock-session';
 
-// Users live in memory. Accounts made with register() and profile changes are lost on reload.
+// Where saved profile changes (name and bio only) are kept, so they survive a refresh like
+// they would on the real server (Task 3.26). Shape: { "<user id>": { "name": "...", "bio": "..." } }.
+// Passwords are never stored here: a password change stays in memory until the page reloads.
+const PROFILES_KEY = 'toonverse-mock-profiles';
+
+// Users live in memory. Accounts made with register() and password changes are lost on reload.
+// Name and bio changes to the demo accounts below are kept in PROFILES_KEY and put back on load.
 const users = [
   {
     id: '6730f1a2b3c4d5e6f7a8b9c0',
@@ -94,6 +100,29 @@ function clearSession() {
   }
 }
 
+// Reads the saved profiles. Missing, broken or hand-edited data counts as "nothing saved",
+// so a bad value in storage can never stop the app from starting.
+function readSavedProfiles() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(PROFILES_KEY));
+    // Only a plain object is accepted (not null, an array, a number or a string).
+    return saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {};
+  } catch {
+    return {};
+  }
+}
+
+// Saves one user's name and bio. Only these two fields are written, never the password.
+function saveProfile(record) {
+  const saved = readSavedProfiles();
+  saved[record.id] = { name: record.name, bio: record.bio };
+  try {
+    localStorage.setItem(PROFILES_KEY, JSON.stringify(saved));
+  } catch {
+    // Without storage the change still works until the page reloads.
+  }
+}
+
 // Field rules from docs/api.md. Each returns an error message, or null when the value is fine.
 function checkName(name) {
   if (typeof name !== 'string' || name.trim().length < 2 || name.trim().length > 60) {
@@ -131,6 +160,16 @@ function checkBio(bio) {
 // Collects { field, message } items for the fields that broke a rule.
 function collectProblems(checks) {
   return checks.map(([field, message]) => (message ? { field, message } : null)).filter(Boolean);
+}
+
+// Puts saved name and bio changes back onto the demo users when the page loads.
+// Each saved value is checked with the same rules as updateProfile(), and one that breaks
+// a rule is skipped, so the users always hold valid data.
+for (const [userId, profile] of Object.entries(readSavedProfiles())) {
+  const record = users.find((user) => user.id === userId);
+  if (!record || !profile || typeof profile !== 'object') continue;
+  if (checkName(profile.name) === null) record.name = profile.name.trim();
+  if (checkBio(profile.bio) === null) record.bio = profile.bio;
 }
 
 // The user behind the mock session, or the 401 / 403 errors the real API gives.
@@ -222,6 +261,7 @@ export async function updateProfile({ name, bio }) {
 
   if (name !== undefined) record.name = name.trim();
   if (bio !== undefined) record.bio = bio;
+  saveProfile(record); // kept after a refresh, like the real database
   return toPublicUser(record);
 }
 

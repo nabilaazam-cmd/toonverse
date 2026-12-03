@@ -5,6 +5,7 @@ import HomePlaceholder from '../features/discover/HomePlaceholder.jsx';
 import CanvasSpike from '../features/canvas/spike/CanvasSpike.jsx';
 import RegisterPage from '../features/auth/RegisterPage.jsx';
 import LoginPage from '../features/auth/LoginPage.jsx';
+import ProfilePage from '../features/profile/ProfilePage.jsx';
 import ProtectedRoute from './ProtectedRoute.jsx';
 import AdminRoute from './AdminRoute.jsx';
 
@@ -42,10 +43,7 @@ const router = createBrowserRouter([
             path: '/dashboard',
             element: <Placeholder heading="Dashboard" message="Coming soon (Task 088)" />,
           },
-          {
-            path: '/profile',
-            element: <Placeholder heading="Profile" message="Coming soon (Task 074)" />,
-          },
+          { path: '/profile', element: <ProfilePage /> },
           {
             // Admins only: other logged-in users see the 403 page.
             element: <AdminRoute />,
