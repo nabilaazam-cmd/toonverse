@@ -4,6 +4,7 @@ import AppLayout from '../components/layout/AppLayout.jsx';
 import HomePlaceholder from '../features/discover/HomePlaceholder.jsx';
 import CanvasSpike from '../features/canvas/spike/CanvasSpike.jsx';
 import RegisterPage from '../features/auth/RegisterPage.jsx';
+import LoginPage from '../features/auth/LoginPage.jsx';
 
 // The list of pages in the app: each entry links an address to the screen it shows.
 // This is a "data router" (createBrowserRouter), which React Router's blocker needs
@@ -17,6 +18,7 @@ const router = createBrowserRouter([
     children: [
       { path: '/', element: <HomePlaceholder /> },
       { path: '/register', element: <RegisterPage /> },
+      { path: '/login', element: <LoginPage /> },
       // Temporary developer page for the task 6.1 drawing spike; removed when the real editor exists.
       { path: '/dev/canvas-spike', element: <CanvasSpike /> },
     ],
