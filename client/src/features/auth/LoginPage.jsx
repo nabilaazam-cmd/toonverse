@@ -37,9 +37,10 @@ function safeNextPath(next) {
   try {
     const url = new URL(next, window.location.origin);
     if (url.origin !== window.location.origin) return DEFAULT_AFTER_LOGIN_PATH;
-    // Returning to /login itself would leave this form stuck on "Logging in...".
-    if (url.pathname.replace(/\/+$/, '').toLowerCase() === '/login')
-      return DEFAULT_AFTER_LOGIN_PATH;
+    // Returning to /login itself would leave this form stuck on "Logging in...". React Router
+    // decodes "%6C" to "l" when matching, so decode first; a malformed "%" throws (caught below).
+    const decodedPath = decodeURIComponent(url.pathname).replace(/\/+$/, '').toLowerCase();
+    if (decodedPath === '/login') return DEFAULT_AFTER_LOGIN_PATH;
   } catch {
     return DEFAULT_AFTER_LOGIN_PATH;
   }
