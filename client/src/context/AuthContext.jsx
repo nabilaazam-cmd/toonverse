@@ -22,8 +22,9 @@ import {
 //   'guest'          the visitor chose "Continue as guest" (D1). Client only: a refresh
 //                    returns to 'anonymous', and nothing is stored for guests.
 // In mock mode (src/mocks/mockMode.js) a refresh stays logged in, because me() reads the
-// demo user's id from the mock session. Mock profile and password changes are not kept
-// after a refresh (they live in memory only), which matters for Tasks 3.26 and 3.29.
+// demo user's id from the mock session. Mock name and bio changes are kept after a refresh
+// (Task 3.26); mock password changes are not (they live in memory only), which matters
+// for Task 3.29.
 
 const AuthContext = createContext(null);
 
