@@ -3,12 +3,14 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { useAuth } from '../../context/AuthContext.jsx';
 import Button from '../ui/Button.jsx';
 import FormError from '../ui/FormError.jsx';
+import GuestBanner from './GuestBanner.jsx';
 
 // The frame around every page (Task 3.22): a header with the Toonverse name, a Discover link,
 // and links that depend on who is using the app. The page itself is shown below by <Outlet />,
 // and each page keeps its own <main>.
 //   logged in:            Dashboard, Profile, Log out
-//   visitor or guest:     Log in, Register (Task 3.27 adds the guest banner)
+//   visitor or guest:     Log in, Register
+//   guest only:           the guest banner under the header, on every page (Task 3.27)
 //   still checking (loading): no login links yet, so the wrong ones never flash
 
 // After logging out, the user is sent here.
@@ -108,6 +110,9 @@ export default function AppLayout() {
           </nav>
         </div>
       </header>
+
+      {/* Directly below the header on every page a guest opens (Task 3.27). */}
+      {status === 'guest' && <GuestBanner />}
 
       {logoutError && (
         <div className="mx-auto max-w-5xl px-4 pt-3">

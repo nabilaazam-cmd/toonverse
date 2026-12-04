@@ -120,7 +120,8 @@ export function AuthProvider({ children }) {
     }
   }, []);
 
-  // "Continue as guest": client only, no server record (D1, Task 3.27 adds the banner).
+  // "Continue as guest": client only, no server record (D1). Called from the Login page;
+  // while the status is 'guest', AppLayout shows the GuestBanner on every page (Task 3.27).
   const continueAsGuest = useCallback(() => {
     changeCountRef.current += 1;
     setUser(null);
