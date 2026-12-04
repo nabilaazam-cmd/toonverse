@@ -10,9 +10,20 @@ import Input from '../../components/ui/Input.jsx';
 // in -> login() checks them and logs the user in -> the user goes back to the page they came
 // from (?next=...), or to their dashboard.
 // Login has no length rules on purpose, so existing accounts can always log in (docs/api.md, I8).
+//
+// "Continue as guest" (Task 3.27, D1): below the form, after an "or" divider. It calls
+// continueAsGuest() (browser only, no server record, nothing stored) and opens Discover.
+// It is shown only to visitors and guests: a logged-in user who pressed it would still have
+// a live session, and a refresh would log them back in.
+// Wireframe 01 also shows "Continue as guest" on the Register page. The approved Task 3.27
+// scope puts it on the Login page only, so the Register page does not have it.
 
 // Where the user goes when there is no safe ?next= page to return to.
 const DEFAULT_AFTER_LOGIN_PATH = '/dashboard';
+
+// Where "Continue as guest" goes: always Discover. ?next= is ignored, because it usually
+// points to a private page (for example /dashboard) that would send the guest back here.
+const GUEST_START_PATH = '/';
 
 // Messages from the plan and wireframe 01, matched on the error code.
 const INVALID_CREDENTIALS_MESSAGE = 'Invalid email or password';
@@ -57,7 +68,7 @@ function validate({ email, password }) {
 }
 
 export default function LoginPage() {
-  const { login } = useAuth();
+  const { login, status, continueAsGuest } = useAuth();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
 
@@ -73,6 +84,15 @@ export default function LoginPage() {
     setValues((current) => ({ ...current, [name]: value }));
     setFieldErrors((current) => ({ ...current, [name]: undefined }));
   }
+
+  // replace: the Back button does not return to the login form.
+  function handleContinueAsGuest() {
+    continueAsGuest();
+    navigate(GUEST_START_PATH, { replace: true });
+  }
+
+  // Hidden while the start-up check is loading and for logged-in users (see the top comment).
+  const showGuestOption = status === 'anonymous' || status === 'guest';
 
   async function handleSubmit(event) {
     event.preventDefault();
@@ -165,6 +185,26 @@ export default function LoginPage() {
             No account? Register
           </Link>
         </p>
+
+        {showGuestOption && (
+          <>
+            {/* The "or" divider from wireframe 01. The lines are decoration only. */}
+            <div className="mt-6 flex items-center gap-3 text-sm text-muted">
+              <span aria-hidden="true" className="h-px flex-1 bg-ink/15" />
+              or
+              <span aria-hidden="true" className="h-px flex-1 bg-ink/15" />
+            </div>
+            {/* Disabled while logging in, so a login and a guest choice cannot overlap. */}
+            <Button
+              variant="secondary"
+              onClick={handleContinueAsGuest}
+              disabled={submitting}
+              className="mt-4 w-full"
+            >
+              Continue as guest
+            </Button>
+          </>
+        )}
       </div>
     </main>
   );
