@@ -7,6 +7,7 @@ import RegisterPage from '../features/auth/RegisterPage.jsx';
 import LoginPage from '../features/auth/LoginPage.jsx';
 import ProfilePage from '../features/profile/ProfilePage.jsx';
 import DashboardPage from '../features/dashboard/DashboardPage.jsx';
+import SeriesPage from '../features/series/SeriesPage.jsx';
 import ProtectedRoute from './ProtectedRoute.jsx';
 import AdminRoute from './AdminRoute.jsx';
 
@@ -41,11 +42,8 @@ const router = createBrowserRouter([
         element: <ProtectedRoute />,
         children: [
           { path: '/dashboard', element: <DashboardPage /> },
-          // Targets of the dashboard's card links (Task 088), until their real pages exist.
-          {
-            path: '/series/:id',
-            element: <Placeholder heading="Series" message="Coming soon (Task 090)" />,
-          },
+          { path: '/series/:seriesId', element: <SeriesPage /> },
+          // Target of the dashboard's "Continue" links (Task 088), until its real page exists.
           {
             path: '/episodes/:id/notes',
             element: <Placeholder heading="Episode notes" message="Coming soon (Task 093)" />,
