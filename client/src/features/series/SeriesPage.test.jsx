@@ -11,7 +11,8 @@ import { formatLastSaved } from './EpisodeList.jsx';
 // Tests for the series page (Task 4.13): loading, the page with its episodes, no episodes,
 // not found (missing, someone else's, badly formatted id), the load error with "Try again",
 // and saving the title and description. The API modules are replaced by test functions, so
-// no request leaves the test.
+// no request leaves the test. The episode actions (Task 4.14) are tested in
+// EpisodeList.test.jsx.
 vi.mock('../../api/series.js', () => ({
   listMySeries: vi.fn(),
   createSeries: vi.fn(),
@@ -196,24 +197,30 @@ describe('SeriesPage with a series', () => {
     await renderLoadedPage();
 
     const headings = screen.getAllByRole('columnheader').map((th) => th.textContent);
-    expect(headings).toEqual(['#', 'Title', 'Status', 'Last saved']);
-    expect(rowTexts()).toEqual([
-      ['1', 'The First Night', 'published', '5 minutes ago'],
-      ['3', 'Flour and Moonlight', 'unpublished', '2 hours ago'],
-      ['4', '(untitled)', 'draft', 'Not saved yet'],
+    expect(headings).toEqual(['#', 'Title', 'Status', 'Last saved', 'Actions']);
+    // The title cell also holds screen-reader text ("rename episode N"), and the last cell the
+    // episode actions (Task 4.14); both are left out here.
+    expect(rowTexts().map((cells) => cells.slice(0, 4))).toEqual([
+      ['1', 'The First Night, rename episode 1', 'published', '5 minutes ago'],
+      ['3', 'Flour and Moonlight, rename episode 3', 'unpublished', '2 hours ago'],
+      ['4', '(untitled), rename episode 4', 'draft', 'Not saved yet'],
     ]);
     expect(screen.getByText('5 minutes ago').getAttribute('dateTime')).toBe(
       EPISODES[0].lastSavedAt,
     );
   });
 
-  it('shows Delete series and + New episode disabled, and no Actions column', async () => {
+  it('shows Delete series disabled (Task 4.15), + New episode enabled, and no Open link', async () => {
     await renderLoadedPage();
 
     expect(screen.getByRole('button', { name: 'Delete series' }).disabled).toBe(true);
-    expect(screen.getByRole('button', { name: '+ New episode' }).disabled).toBe(true);
-    expect(screen.queryByRole('columnheader', { name: 'Actions' })).toBeNull();
+    const newEpisode = screen.getByRole('button', { name: '+ New episode' });
+    expect(newEpisode.disabled).toBe(false);
+    expect(newEpisode.getAttribute('aria-disabled')).toBeNull();
+    expect(screen.getByRole('columnheader', { name: 'Actions' })).toBeTruthy();
+    // Open and Publish/Unpublish come with later tasks.
     expect(screen.queryByRole('link', { name: 'Open' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /publish/i })).toBeNull();
   });
 
   it('shows No episodes yet. when the series has no episodes', async () => {

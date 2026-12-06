@@ -138,8 +138,12 @@ function ModalWindow({
     // On a phone the window fills the screen (a "sheet", wireframe 03); from the sm breakpoint
     // it is a centred card. The backdrop is a mouse convenience only: keyboard users have
     // Escape and the "×" button, so it needs no key handler or role of its own.
+    // Layers (Task 091 browser check): toasts are z-50. On a phone the window fills the screen
+    // and its buttons sit where toasts appear, so it is z-60, above them, keeping its buttons
+    // tappable; toasts are still read out (their live region stays on the page, outside #root).
+    // From the sm breakpoint it is a small card, z-40, and toasts show above its backdrop.
     <div
-      className="fixed inset-0 z-40 flex items-stretch justify-center bg-ink/50 sm:items-center sm:p-4"
+      className="fixed inset-0 z-60 flex items-stretch justify-center bg-ink/50 sm:z-40 sm:items-center sm:p-4"
       onMouseDown={handleBackdropMouseDown}
       onClick={handleBackdropClick}
     >

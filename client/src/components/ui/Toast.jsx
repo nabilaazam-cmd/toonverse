@@ -82,7 +82,9 @@ export function useToast() {
 
 // Bottom-centre on a phone, bottom-right from the sm breakpoint. It is always on the page,
 // even when empty: screen readers only announce a live region that already exists.
-// z-50 keeps toasts above a Modal's backdrop (z-40). pointer-events-none lets clicks pass
+// z-50 keeps toasts above a Modal's backdrop (z-40) from the sm breakpoint; on a phone the
+// full-screen Modal (z-60) covers them, so its buttons stay tappable, and they are still read
+// out because this live region stays on the page. pointer-events-none lets clicks pass
 // through the empty strip to the page; each toast turns them back on.
 function ToastArea({ toasts, onDismiss }) {
   return (
