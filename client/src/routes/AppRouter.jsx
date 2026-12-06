@@ -6,6 +6,7 @@ import CanvasSpike from '../features/canvas/spike/CanvasSpike.jsx';
 import RegisterPage from '../features/auth/RegisterPage.jsx';
 import LoginPage from '../features/auth/LoginPage.jsx';
 import ProfilePage from '../features/profile/ProfilePage.jsx';
+import DashboardPage from '../features/dashboard/DashboardPage.jsx';
 import ProtectedRoute from './ProtectedRoute.jsx';
 import AdminRoute from './AdminRoute.jsx';
 
@@ -39,9 +40,15 @@ const router = createBrowserRouter([
         // The placeholders are replaced by the real pages in later tasks.
         element: <ProtectedRoute />,
         children: [
+          { path: '/dashboard', element: <DashboardPage /> },
+          // Targets of the dashboard's card links (Task 088), until their real pages exist.
           {
-            path: '/dashboard',
-            element: <Placeholder heading="Dashboard" message="Coming soon (Task 088)" />,
+            path: '/series/:id',
+            element: <Placeholder heading="Series" message="Coming soon (Task 090)" />,
+          },
+          {
+            path: '/episodes/:id/notes',
+            element: <Placeholder heading="Episode notes" message="Coming soon (Task 093)" />,
           },
           { path: '/profile', element: <ProfilePage /> },
           {
