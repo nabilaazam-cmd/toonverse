@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router';
-import { getSeries, updateSeries } from '../../api/series.js';
+import { Link, useNavigate, useParams } from 'react-router';
+import { deleteSeries, getSeries, updateSeries } from '../../api/series.js';
 import { createEpisode, listEpisodes } from '../../api/episodes.js';
 import Button from '../../components/ui/Button.jsx';
+import ConfirmDialog from '../../components/ui/ConfirmDialog.jsx';
 import EmptyState from '../../components/ui/EmptyState.jsx';
 import FormError from '../../components/ui/FormError.jsx';
 import Input from '../../components/ui/Input.jsx';
@@ -22,9 +23,20 @@ import EpisodeList, { errorMessage } from './EpisodeList.jsx';
 // "Series not found" page, which never says which case it was.
 //
 // Episodes (Task 4.14): "+ New episode" adds an untitled draft
-// (POST /api/series/:seriesId/episodes); renaming, Up/Down and Delete are in EpisodeList. This
-// page keeps the episode list, so the delete series flow (Task 4.15) can count the episodes.
-// "Delete series" is shown disabled until Task 4.15 turns it on.
+// (POST /api/series/:seriesId/episodes); renaming, Up/Down and Delete are in EpisodeList.
+//
+// Delete series (Task 4.15, wireframe 04 "Delete series confirmation"): "Delete series" opens
+// the shared ConfirmDialog, which names the series and says how many episodes go with it,
+// counted from the episode list on this page (so it includes episodes just added or deleted).
+// Confirming calls DELETE /api/series/:seriesId. On success the page goes to /dashboard with a
+// "Series deleted" toast; the dashboard loads its list afresh, so the series is gone there.
+// The page is replaced in the browser history, so Back does not return to a deleted series.
+// A 404 means the series was already deleted (for example in another tab): the page goes to
+// the dashboard too, with an information toast. Any other error keeps the dialog open with the
+// message, so the user can try again or cancel.
+//
+// One action at a time on the whole page: saving the series, the episode actions and deleting
+// the series share one lock (runAction below), so none of them can start while another runs.
 // ProtectedRoute (Task 3.25) only shows this page to a logged-in user.
 
 const LOAD_ERROR_MESSAGE = "Couldn't load this series.";
@@ -35,6 +47,16 @@ const EPISODE_ADDED_MESSAGE = 'Episode added';
 const CREATE_FAILED_MESSAGE = "Couldn't add an episode. Try again.";
 const RELOAD_FAILED_MESSAGE =
   "Couldn't reload the episode list. Reload the page to see the latest episodes.";
+const SERIES_DELETED_MESSAGE = 'Series deleted';
+const ALREADY_DELETED_MESSAGE = 'This series was already deleted.';
+const DELETE_FAILED_MESSAGE = "Couldn't delete the series. Try again.";
+
+// The delete dialog's message (Task 092 decision D2), from the number of episodes shown.
+export function deleteSeriesMessage(episodeCount) {
+  if (episodeCount === 0) return 'This series has no episodes. This cannot be undone.';
+  const episodes = episodeCount === 1 ? '1 episode' : `${episodeCount} episodes`;
+  return `This also deletes its ${episodes}. This cannot be undone.`;
+}
 
 // The same rules and wording as the Create Series modal (Task 4.12) and docs/api.md.
 const TITLE_MESSAGE = 'Title must be 1-100 characters.';
@@ -102,6 +124,87 @@ function SeriesPageContent({ seriesId }) {
     setAttempt((current) => current + 1);
   }
 
+  // ---------- one action at a time ----------
+  // busyRef answers straight away, even before the page updates, so a double click can never
+  // start two actions; busy is the same value, for drawing the page.
+  const busyRef = useRef(false);
+  const [busy, setBusy] = useState(false);
+
+  // Runs one action (save, an episode action or the delete) and waits for it. It does nothing
+  // if another action is still running.
+  async function runAction(action) {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setBusy(true);
+    try {
+      await action();
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
+  }
+
+  // ---------- delete series ----------
+  const navigate = useNavigate();
+  const { showToast } = useToast();
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState(null);
+  // False once the page has closed: a delete that ends later must not move the user away from
+  // wherever they have gone since. Set in an effect, so it is right in StrictMode too.
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  function openDelete() {
+    if (busyRef.current) return;
+    setDeleteError(null);
+    setDeleteOpen(true);
+  }
+
+  function closeDelete() {
+    if (deleting) return;
+    setDeleteOpen(false);
+    setDeleteError(null);
+  }
+
+  // Leaves for the dashboard with a toast. The toast system sits above the pages (main.jsx), so
+  // the toast stays on screen after the page changes. If the page has already closed, only the
+  // toast is shown, so the user still learns what happened.
+  function leaveForDashboard(message, type) {
+    showToast(message, { type });
+    if (mounted.current) navigate('/dashboard', { replace: true });
+  }
+
+  function handleDelete() {
+    return runAction(async () => {
+      setDeleting(true);
+      setDeleteError(null);
+      try {
+        await deleteSeries(series.id);
+        leaveForDashboard(SERIES_DELETED_MESSAGE, 'success');
+      } catch (error) {
+        if (error?.code === 'NOT_FOUND') {
+          leaveForDashboard(ALREADY_DELETED_MESSAGE, 'info');
+          return;
+        }
+        const message = errorMessage(error, DELETE_FAILED_MESSAGE);
+        if (mounted.current) {
+          // The dialog stays open with the error; nothing else on the page changes.
+          setDeleteError(message);
+        } else {
+          showToast(message, { type: 'error' });
+        }
+      } finally {
+        setDeleting(false);
+      }
+    });
+  }
+
   if (status === 'notFound') {
     return (
       <NotFound
@@ -147,14 +250,30 @@ function SeriesPageContent({ seriesId }) {
             <h1 className="mt-4 text-3xl font-bold break-words">{series.title}</h1>
             <SeriesForm
               series={series}
+              busy={busy}
+              runAction={runAction}
               onSaved={setSeries}
               onNotFound={() => setStatus('notFound')}
+              onDelete={openDelete}
             />
             <EpisodesSection
               seriesId={series.id}
               episodes={episodes}
+              busy={busy}
+              runAction={runAction}
               onEpisodesChange={setEpisodes}
               onSeriesNotFound={() => setStatus('notFound')}
+            />
+            <ConfirmDialog
+              open={deleteOpen}
+              title={`Delete "${series.title}"?`}
+              message={deleteSeriesMessage(episodes.length)}
+              confirmLabel="Delete series"
+              loading={deleting}
+              loadingText="Deleting..."
+              error={deleteError}
+              onConfirm={handleDelete}
+              onCancel={closeDelete}
             />
           </>
         )}
@@ -170,7 +289,11 @@ function SeriesPageContent({ seriesId }) {
 // cannot keep focus on a disabled field or button, so when saving disables them, focus would
 // fall onto the page. So focus moves to the form area itself while saving; afterwards it goes
 // to the first field with an error, or to the title.
-function SeriesForm({ series, onSaved, onNotFound }) {
+//
+// busy and runAction come from the page (one action at a time). While another action runs,
+// Save is unavailable and Enter in a field does nothing; "Delete series" says it is unavailable
+// (aria-disabled, so a focused button keeps focus) and ignores clicks.
+function SeriesForm({ series, busy, runAction, onSaved, onNotFound, onDelete }) {
   const { showToast } = useToast();
   const sectionRef = useRef(null);
   const titleRef = useRef(null);
@@ -203,13 +326,17 @@ function SeriesForm({ series, onSaved, onNotFound }) {
 
   async function handleSubmit(event) {
     event.preventDefault();
-    if (saving || !changed) return;
+    if (saving || busy || !changed) return;
     setFormError(null);
 
     const errors = validate(values);
     setFieldErrors(errors);
     if (Object.keys(errors).length > 0) return;
 
+    await runAction(save);
+  }
+
+  async function save() {
     setSaving(true);
     try {
       const updated = await updateSeries(series.id, {
@@ -286,13 +413,18 @@ function SeriesForm({ series, onSaved, onNotFound }) {
             variant="secondary"
             loading={saving}
             loadingText="Saving..."
-            disabled={!changed}
+            disabled={!changed || busy}
             className="w-full sm:w-auto"
           >
             Save
           </Button>
-          {/* Turned on by the delete series flow (Task 4.15). */}
-          <Button variant="danger" disabled className="w-full sm:w-auto">
+          {/* Opens the delete series dialog (Task 4.15). */}
+          <Button
+            variant="danger"
+            aria-disabled={busy || undefined}
+            onClick={busy ? undefined : onDelete}
+            className="w-full aria-disabled:cursor-not-allowed aria-disabled:opacity-60 sm:w-auto"
+          >
             Delete series
           </Button>
         </div>
@@ -302,20 +434,24 @@ function SeriesForm({ series, onSaved, onNotFound }) {
 }
 
 // The Episodes heading, "+ New episode", a message line and the episode list (wireframe 04).
-// It runs the episode actions one at a time (runAction) and moves focus after each one.
+// It runs the episode actions through the page's runAction (one action at a time on the whole
+// page, so they also wait for a save or a delete) and moves focus after each one.
 //
 // Focus after an action: the element to focus is kept in focusRequest, and focusTick changes
 // so the page updates; the effect then focuses it once the new list is on the screen.
 // 'fallback' means: only if focus was lost (the focused row disappeared), go to the heading.
-function EpisodesSection({ seriesId, episodes, onEpisodesChange, onSeriesNotFound }) {
+function EpisodesSection({
+  seriesId,
+  episodes,
+  busy,
+  runAction,
+  onEpisodesChange,
+  onSeriesNotFound,
+}) {
   const { showToast } = useToast();
   const sectionRef = useRef(null);
   const headingRef = useRef(null);
   const newButtonRef = useRef(null);
-  // busyRef answers straight away, even before the page updates, so a double click can never
-  // start two actions; busy is the same value, for drawing the page.
-  const busyRef = useRef(false);
-  const [busy, setBusy] = useState(false);
   const [creating, setCreating] = useState(false);
   const [message, setMessage] = useState(null);
   const focusRequest = useRef(null);
@@ -345,17 +481,13 @@ function EpisodesSection({ seriesId, episodes, onEpisodesChange, onSeriesNotFoun
     setFocusTick((tick) => tick + 1);
   }
 
-  async function runAction(action) {
-    if (busyRef.current) return;
-    busyRef.current = true;
-    setBusy(true);
-    setMessage(null);
-    try {
+  // An episode action: like the page's runAction, but it also clears the old message first.
+  // (If another action is running, runAction does nothing, and the message stays.)
+  function runEpisodeAction(action) {
+    return runAction(async () => {
+      setMessage(null);
       await action();
-    } finally {
-      busyRef.current = false;
-      setBusy(false);
-    }
+    });
   }
 
   // Loads the list again after it turned out to be out of date, then shows why.
@@ -377,7 +509,7 @@ function EpisodesSection({ seriesId, episodes, onEpisodesChange, onSeriesNotFoun
   // "+ New episode": the episode is added to the list only once the server has created it.
   // Focus then goes to its title, so it can be renamed straight away.
   function handleCreate() {
-    return runAction(async () => {
+    return runEpisodeAction(async () => {
       setCreating(true);
       try {
         const episode = await createEpisode(seriesId);
@@ -434,7 +566,7 @@ function EpisodesSection({ seriesId, episodes, onEpisodesChange, onSeriesNotFoun
             seriesId={seriesId}
             episodes={episodes}
             busy={busy}
-            runAction={runAction}
+            runAction={runEpisodeAction}
             onEpisodesChange={onEpisodesChange}
             onReload={reloadEpisodes}
             onError={setMessage}
