@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { listMySeries } from '../../api/series.js';
 import Button from '../../components/ui/Button.jsx';
 import EmptyState from '../../components/ui/EmptyState.jsx';
 import FormError from '../../components/ui/FormError.jsx';
 import Spinner from '../../components/ui/Spinner.jsx';
+import CreateSeriesModal from '../series/CreateSeriesModal.jsx';
 
 // The creator's dashboard at /dashboard (Task 4.11), following wireframe 03 (Dashboard).
 // It lists the logged-in user's series from GET /api/series/mine (listMySeries, Task 4.10),
@@ -15,8 +16,10 @@ import Spinner from '../../components/ui/Spinner.jsx';
 //   - "Continue: Episode N" to the episode's notes, when the API gives a lastEditedEpisode;
 //   - "Open series" to the series page, when it has episodes but none has been saved yet;
 //   - "Add the first episode" to the series page, when it has no episodes.
-// "+ New series" and "Create your first series" are shown disabled: the Create Series modal
-// comes in Task 4.12 (Task 089), which turns them on.
+// "+ New series" and "Create your first series" open the Create Series modal (Task 4.12).
+// A new series is added at the top of the list straight away, without loading the list again
+// and without a page reload. POST /api/series returns a plain series, so the page fills in the
+// two dashboard fields a brand-new series always has: no episodes, and none edited yet.
 // ProtectedRoute (Task 3.25) only shows this page to a logged-in user.
 
 const LOAD_ERROR_MESSAGE = "Couldn't load your series.";
@@ -123,9 +126,34 @@ export default function DashboardPage() {
     };
   }, [attempt]);
 
+  // Whether the Create Series modal is open.
+  const [creating, setCreating] = useState(false);
+  // "+ New series", so focus can be put there after the first series is created (see below).
+  const newSeriesButtonRef = useRef(null);
+  // Set when a series has just been created, until the effect below has run once.
+  const justCreated = useRef(false);
+
+  // When the modal closes, it puts focus back on the button that opened it. After the first
+  // series, that button ("Create your first series") is gone, so focus would be lost on the page.
+  // In that case focus goes to "+ New series", which has just taken its place.
+  useEffect(() => {
+    if (!justCreated.current) return;
+    justCreated.current = false;
+    if (document.activeElement === document.body) newSeriesButtonRef.current?.focus();
+  }, [series]);
+
   function handleRetry() {
     setStatus('loading');
     setAttempt((current) => current + 1);
+  }
+
+  function handleCreated(newSeries) {
+    justCreated.current = true;
+    setSeries((current) => [
+      { ...newSeries, episodeCount: 0, lastEditedEpisode: null },
+      ...current,
+    ]);
+    setCreating(false);
   }
 
   const hasSeries = status === 'ready' && series.length > 0;
@@ -135,9 +163,13 @@ export default function DashboardPage() {
       <div className="mx-auto max-w-5xl">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <h1 className="text-3xl font-bold">My series</h1>
-          {/* Disabled until the Create Series modal exists (Task 4.12). Full width on a phone. */}
+          {/* Full width on a phone (wireframe 03, D5). */}
           {hasSeries && (
-            <Button disabled className="w-full sm:w-auto">
+            <Button
+              ref={newSeriesButtonRef}
+              onClick={() => setCreating(true)}
+              className="w-full sm:w-auto"
+            >
               + New series
             </Button>
           )}
@@ -162,7 +194,7 @@ export default function DashboardPage() {
           {status === 'ready' && series.length === 0 && (
             <EmptyState
               message="You have no series yet."
-              action={<Button disabled>Create your first series</Button>}
+              action={<Button onClick={() => setCreating(true)}>Create your first series</Button>}
             />
           )}
 
@@ -175,6 +207,12 @@ export default function DashboardPage() {
           )}
         </div>
       </div>
+
+      <CreateSeriesModal
+        open={creating}
+        onClose={() => setCreating(false)}
+        onCreated={handleCreated}
+      />
     </main>
   );
 }
