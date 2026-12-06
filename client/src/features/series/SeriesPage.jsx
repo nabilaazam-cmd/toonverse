@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { getSeries, updateSeries } from '../../api/series.js';
-import { listEpisodes } from '../../api/episodes.js';
+import { createEpisode, listEpisodes } from '../../api/episodes.js';
 import Button from '../../components/ui/Button.jsx';
 import EmptyState from '../../components/ui/EmptyState.jsx';
 import FormError from '../../components/ui/FormError.jsx';
@@ -9,7 +9,7 @@ import Input from '../../components/ui/Input.jsx';
 import NotFound from '../../components/ui/NotFound.jsx';
 import Spinner from '../../components/ui/Spinner.jsx';
 import { useToast } from '../../components/ui/Toast.jsx';
-import EpisodeList from './EpisodeList.jsx';
+import EpisodeList, { errorMessage } from './EpisodeList.jsx';
 
 // The series page at /series/:seriesId (Task 4.13), following wireframe 04 ("Series page").
 // It loads one of the user's series (GET /api/series/:seriesId) and its episodes
@@ -21,14 +21,20 @@ import EpisodeList from './EpisodeList.jsx';
 // (404 NOT_FOUND), and a badly formatted id with 400 VALIDATION_ERROR. All three show the same
 // "Series not found" page, which never says which case it was.
 //
-// "Delete series" (Task 4.15) and "+ New episode" (Task 4.14) are shown disabled until those
-// tasks turn them on. The episode actions are added to EpisodeList by Task 4.14 and later.
+// Episodes (Task 4.14): "+ New episode" adds an untitled draft
+// (POST /api/series/:seriesId/episodes); renaming, Up/Down and Delete are in EpisodeList. This
+// page keeps the episode list, so the delete series flow (Task 4.15) can count the episodes.
+// "Delete series" is shown disabled until Task 4.15 turns it on.
 // ProtectedRoute (Task 3.25) only shows this page to a logged-in user.
 
 const LOAD_ERROR_MESSAGE = "Couldn't load this series.";
 const NOT_FOUND_MESSAGE = "This series doesn't exist, or it has been deleted.";
 const SAVED_MESSAGE = 'Series saved';
 const SAVE_FAILED_MESSAGE = "Couldn't save the series. Try again.";
+const EPISODE_ADDED_MESSAGE = 'Episode added';
+const CREATE_FAILED_MESSAGE = "Couldn't add an episode. Try again.";
+const RELOAD_FAILED_MESSAGE =
+  "Couldn't reload the episode list. Reload the page to see the latest episodes.";
 
 // The same rules and wording as the Create Series modal (Task 4.12) and docs/api.md.
 const TITLE_MESSAGE = 'Title must be 1-100 characters.';
@@ -144,7 +150,12 @@ function SeriesPageContent({ seriesId }) {
               onSaved={setSeries}
               onNotFound={() => setStatus('notFound')}
             />
-            <EpisodesSection episodes={episodes} />
+            <EpisodesSection
+              seriesId={series.id}
+              episodes={episodes}
+              onEpisodesChange={setEpisodes}
+              onSeriesNotFound={() => setStatus('notFound')}
+            />
           </>
         )}
       </div>
@@ -290,21 +301,146 @@ function SeriesForm({ series, onSaved, onNotFound }) {
   );
 }
 
-function EpisodesSection({ episodes }) {
+// The Episodes heading, "+ New episode", a message line and the episode list (wireframe 04).
+// It runs the episode actions one at a time (runAction) and moves focus after each one.
+//
+// Focus after an action: the element to focus is kept in focusRequest, and focusTick changes
+// so the page updates; the effect then focuses it once the new list is on the screen.
+// 'fallback' means: only if focus was lost (the focused row disappeared), go to the heading.
+function EpisodesSection({ seriesId, episodes, onEpisodesChange, onSeriesNotFound }) {
+  const { showToast } = useToast();
+  const sectionRef = useRef(null);
+  const headingRef = useRef(null);
+  const newButtonRef = useRef(null);
+  // busyRef answers straight away, even before the page updates, so a double click can never
+  // start two actions; busy is the same value, for drawing the page.
+  const busyRef = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [message, setMessage] = useState(null);
+  const focusRequest = useRef(null);
+  const [focusTick, setFocusTick] = useState(0);
+
+  useEffect(() => {
+    const target = focusRequest.current;
+    if (!target) return;
+    focusRequest.current = null;
+
+    let element = null;
+    if (target === 'new') {
+      element = newButtonRef.current;
+    } else if (target === 'fallback') {
+      const active = document.activeElement;
+      if (!active || active === document.body) element = headingRef.current;
+    } else {
+      element = sectionRef.current?.querySelector(
+        `[data-episode-id="${target.episodeId}"][data-control="${target.control}"]`,
+      );
+    }
+    element?.focus();
+  }, [focusTick]);
+
+  function requestFocus(target) {
+    focusRequest.current = target;
+    setFocusTick((tick) => tick + 1);
+  }
+
+  async function runAction(action) {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setBusy(true);
+    setMessage(null);
+    try {
+      await action();
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
+  }
+
+  // Loads the list again after it turned out to be out of date, then shows why.
+  async function reloadEpisodes(reason) {
+    try {
+      const fresh = await listEpisodes(seriesId);
+      onEpisodesChange(fresh);
+      setMessage(reason);
+    } catch (error) {
+      if (isNotFound(error)) {
+        onSeriesNotFound();
+        return;
+      }
+      setMessage(RELOAD_FAILED_MESSAGE);
+    }
+    requestFocus('fallback');
+  }
+
+  // "+ New episode": the episode is added to the list only once the server has created it.
+  // Focus then goes to its title, so it can be renamed straight away.
+  function handleCreate() {
+    return runAction(async () => {
+      setCreating(true);
+      try {
+        const episode = await createEpisode(seriesId);
+        onEpisodesChange((current) =>
+          [...current, episode].sort((first, second) => first.number - second.number),
+        );
+        requestFocus({ episodeId: episode.id, control: 'title' });
+        showToast(EPISODE_ADDED_MESSAGE, { type: 'success' });
+      } catch (error) {
+        if (error?.code === 'NOT_FOUND') {
+          onSeriesNotFound();
+          return;
+        }
+        setMessage(errorMessage(error, CREATE_FAILED_MESSAGE));
+      } finally {
+        setCreating(false);
+      }
+    });
+  }
+
   return (
-    <section aria-labelledby="episodes-heading" className="mt-10">
+    <section ref={sectionRef} aria-labelledby="episodes-heading" className="mt-10">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <h2 id="episodes-heading" className="text-xl font-bold">
+        {/* tabIndex -1: focus can be moved here when the focused row disappears. */}
+        <h2
+          ref={headingRef}
+          id="episodes-heading"
+          tabIndex={-1}
+          className="text-xl font-bold focus:outline-none"
+        >
           Episodes
         </h2>
-        {/* Turned on by the episode actions (Task 4.14). */}
-        <Button disabled className="w-full sm:w-auto">
-          + New episode
+        {/* aria-disabled, not disabled, while busy, so a pressed button keeps focus. */}
+        <Button
+          ref={newButtonRef}
+          aria-disabled={busy || undefined}
+          onClick={busy ? undefined : handleCreate}
+          className="w-full aria-disabled:cursor-not-allowed aria-disabled:opacity-60 sm:w-auto"
+        >
+          {creating ? (
+            <span className="inline-flex items-center gap-2">
+              <Spinner size="sm" decorative />
+              Adding...
+            </span>
+          ) : (
+            '+ New episode'
+          )}
         </Button>
       </div>
+      <FormError message={message} className="mt-4" />
       <div className="mt-4">
         {episodes.length > 0 ? (
-          <EpisodeList episodes={episodes} />
+          <EpisodeList
+            seriesId={seriesId}
+            episodes={episodes}
+            busy={busy}
+            runAction={runAction}
+            onEpisodesChange={onEpisodesChange}
+            onReload={reloadEpisodes}
+            onError={setMessage}
+            onSeriesNotFound={onSeriesNotFound}
+            onFocus={requestFocus}
+          />
         ) : (
           <EmptyState message="No episodes yet." />
         )}

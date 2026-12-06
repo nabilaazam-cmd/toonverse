@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import Modal from './Modal.jsx';
+import { ToastProvider, useToast } from './Toast.jsx';
 
 // Tests for Modal (Task 4.9): Escape, the focus trap, focus going back, the backdrop and the
 // inert page behind it. jsdom does not enforce `inert` (clicks and focus still work behind
@@ -207,5 +208,61 @@ describe('Modal', () => {
 
     openModal();
     expect(screen.getByRole('dialog')).toBeTruthy();
+  });
+});
+
+// Task 091 browser check: on a phone a toast covered the full-screen dialog's buttons. jsdom
+// applies no CSS, so this checks the Tailwind layer classes: below sm the modal must be above
+// the toast area, from sm it must stay below it (unchanged). The browser check proves the taps.
+describe('Modal and toast layers', () => {
+  // The z-index a Tailwind class list gives: the unprefixed one (phone) or the sm: one.
+  function layer(className, prefix = '') {
+    const match = className.split(/\s+/).find((name) => new RegExp(`^${prefix}z-\\d+$`).test(name));
+    return match ? Number(match.slice(prefix.length + 2)) : null;
+  }
+
+  function ToastThenModal() {
+    const { showToast } = useToast();
+    const [open, setOpen] = useState(false);
+    return (
+      <>
+        <button
+          type="button"
+          onClick={() => {
+            showToast('Episode moved to number 2', { type: 'success' });
+            setOpen(true);
+          }}
+        >
+          Move then open
+        </button>
+        <Modal open={open} title="Delete episode 2?" role="alertdialog" onClose={() => {}}>
+          <p>Body</p>
+        </Modal>
+      </>
+    );
+  }
+
+  it('puts the dialog above toasts on a phone and below them from sm, still announcing', () => {
+    const { root } = renderInRoot(
+      <ToastProvider>
+        <ToastThenModal />
+      </ToastProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Move then open' }));
+
+    const backdrop = screen.getByRole('alertdialog').parentElement;
+    const toastArea = screen.getByRole('region', { name: 'Notifications' });
+
+    // Phone: the modal is above the toast area, so its buttons can be tapped.
+    expect(layer(backdrop.className)).toBeGreaterThan(layer(toastArea.className));
+    // From sm (desktop): unchanged, the toast area stays above the modal's backdrop.
+    expect(layer(backdrop.className, 'sm:')).toBe(40);
+    expect(layer(toastArea.className, 'sm:') ?? layer(toastArea.className)).toBeGreaterThan(40);
+
+    // The toast is still shown and announced: a polite live region outside the inert #root.
+    expect(screen.getByText('Episode moved to number 2')).toBeTruthy();
+    expect(toastArea.getAttribute('aria-live')).toBe('polite');
+    expect(root.hasAttribute('inert')).toBe(true);
+    expect(root.contains(toastArea)).toBe(false);
   });
 });
