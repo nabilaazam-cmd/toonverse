@@ -100,7 +100,7 @@ T("4.14","Add episode actions","P0",
  ["4.13"], ["client/src/features/series/EpisodeList.jsx"],
  "New episode button, inline rename, move up and down buttons (calls reorder), delete with ConfirmDialog.",
  "Episode management in the UI.",
- ["Order persists after refresh"]);
+ ["Moving an episode up or down updates the order shown, using the mock series module in `client/src/mocks/`; the order is kept in memory until the page is reloaded, then resets (memory-only mock, Issue #21 D8)", "FYP 2 check: order persists after refresh"]);
 
 T("4.15","Add the delete series flow","P1",
  "Allow removing a whole series safely.",
