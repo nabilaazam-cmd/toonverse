@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router';
+import { MemoryRouter, Route, Routes, useParams } from 'react-router';
 import { ApiRequestError } from '../../api/client.js';
 import { getSeries } from '../../api/series.js';
 import {
@@ -15,7 +15,7 @@ import SeriesPage from './SeriesPage.jsx';
 
 // Tests for the episode actions on the series page (Task 4.14): + New episode, inline rename,
 // Up and Down, and Delete with the ConfirmDialog, including errors, one action at a time,
-// focus and the phone layout. The API modules are replaced by test functions, so no request
+// focus and the phone layout; and the Open link to the workspace (Task 4.17). The API modules are replaced by test functions, so no request
 // leaves the test. The in-memory mock order is tested in EpisodeList.mockMode.test.jsx.
 vi.mock('../../api/series.js', () => ({
   listMySeries: vi.fn(),
@@ -82,11 +82,22 @@ async function renderLoadedPage() {
       <MemoryRouter initialEntries={[`/series/${SERIES_ID}`]}>
         <Routes>
           <Route path="/series/:seriesId" element={<SeriesPage />} />
+          <Route path="/episodes/:episodeId/:step" element={<WorkspaceTarget />} />
         </Routes>
       </MemoryRouter>
     </ToastProvider>,
   );
   await act(async () => {});
+}
+
+// Shows where an Open link led, so a click can be checked without the real workspace.
+function WorkspaceTarget() {
+  const { episodeId, step } = useParams();
+  return (
+    <p>
+      Arrived at {step} of {episodeId}
+    </p>
+  );
 }
 
 // [number, title] of each row, as shown on the screen (screen-reader-only text left out).
@@ -125,6 +136,10 @@ function downButton(number) {
 
 function deleteButton(number) {
   return screen.getByRole('button', { name: `Delete episode ${number}` });
+}
+
+function openLink(number) {
+  return screen.getByRole('link', { name: `Open episode ${number}` });
 }
 
 function renameField(number) {
@@ -716,6 +731,72 @@ describe('Delete', () => {
   });
 });
 
+describe('Open', () => {
+  it('links every episode to its Notes step in the workspace', async () => {
+    await renderLoadedPage();
+
+    expect(openLink(1).getAttribute('href')).toBe(`/episodes/${ID_1}/notes`);
+    expect(openLink(3).getAttribute('href')).toBe(`/episodes/${ID_3}/notes`);
+    // An untitled episode has an Open link too.
+    expect(openLink(4).getAttribute('href')).toBe(`/episodes/${ID_4}/notes`);
+    expect(openLink(1).textContent).toBe('Open');
+  });
+
+  it('comes first in the row, before Up, Down and Delete', async () => {
+    await renderLoadedPage();
+
+    const actionsCell = within(screen.getAllByRole('row')[1]).getAllByRole('cell')[4];
+    const names = [...actionsCell.querySelectorAll('a, button')].map((element) =>
+      element.getAttribute('aria-label'),
+    );
+    expect(names).toEqual([
+      'Open episode 1',
+      'Move episode 1 up',
+      'Move episode 1 down',
+      'Delete episode 1',
+    ]);
+  });
+
+  it('opens the Notes step of the episode clicked', async () => {
+    await renderLoadedPage();
+
+    fireEvent.click(openLink(3));
+
+    expect(screen.getByText(`Arrived at notes of ${ID_3}`)).toBeTruthy();
+  });
+
+  it('follows the new order after a move', async () => {
+    reorderEpisodes.mockResolvedValue([
+      episode(ID_3, 1, 'Flour and Moonlight', 'unpublished'),
+      episode(ID_1, 2, 'The First Night', 'published'),
+      episode(ID_4, 3, ''),
+    ]);
+    await renderLoadedPage();
+
+    await act(async () => fireEvent.click(downButton(1)));
+
+    expect(openLink(1).getAttribute('href')).toBe(`/episodes/${ID_3}/notes`);
+    expect(openLink(2).getAttribute('href')).toBe(`/episodes/${ID_1}/notes`);
+  });
+
+  it('does not leave the page while another action is running', async () => {
+    const request = deferred();
+    reorderEpisodes.mockReturnValue(request.promise);
+    await renderLoadedPage();
+
+    fireEvent.click(downButton(1));
+    expect(openLink(3).getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(openLink(3));
+    expect(screen.queryByText(/Arrived at/)).toBeNull();
+
+    await act(async () => request.resolve(EPISODES));
+
+    expect(openLink(3).getAttribute('aria-disabled')).toBeNull();
+    fireEvent.click(openLink(3));
+    expect(screen.getByText(`Arrived at notes of ${ID_3}`)).toBeTruthy();
+  });
+});
+
 describe('One action at a time', () => {
   it('ignores other actions while one is running', async () => {
     const request = deferred();
@@ -780,6 +861,7 @@ describe('Phone layout', () => {
     expect(actionsCell.className).toContain('sm:table-cell');
     expect(actionsCell.firstElementChild.className).toContain('flex-wrap');
     expect(within(actionsCell).getAllByRole('button')).toHaveLength(3);
+    expect(within(actionsCell).getAllByRole('link')).toHaveLength(1);
   });
 
   it('gives the rename field the whole card line', async () => {

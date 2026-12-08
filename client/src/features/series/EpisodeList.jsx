@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { Link } from 'react-router';
 import { deleteEpisode, reorderEpisodes, updateEpisode } from '../../api/episodes.js';
 import ConfirmDialog from '../../components/ui/ConfirmDialog.jsx';
 import Input from '../../components/ui/Input.jsx';
@@ -9,7 +10,9 @@ import { useToast } from '../../components/ui/Toast.jsx';
 // episodes: the list from GET /api/series/:seriesId/episodes, already sorted by number.
 // Numbers are shown as they are: they can have gaps after a delete (docs/api.md).
 //
-// The episode actions (Task 4.14):
+// The episode actions (Task 4.14, plus Open from Task 4.17):
+//   - Open: a link to the episode's Notes step in the workspace (/episodes/:episodeId/notes,
+//     Task 4.16). It is a real link, so it can also be opened in a new tab.
 //   - Rename: click a title to change it in place. Enter or Save saves, Escape or Cancel
 //     cancels. 0-100 characters after trimming; an empty title shows "(untitled)".
 //     PATCH /api/episodes/:episodeId.
@@ -22,12 +25,12 @@ import { useToast } from '../../components/ui/Toast.jsx';
 //     DELETE /api/episodes/:episodeId. The other episodes keep their numbers.
 // "+ New episode" is on the series page (SeriesPage.jsx), which keeps the episode list, so the
 // delete series flow (Task 4.15) can count the episodes.
-// Open and Publish/Unpublish come with later tasks.
+// Publish/Unpublish comes with a later task.
 //
 // One action at a time: while any episode action runs (busy), every action button says it is
 // unavailable (aria-disabled) and ignores clicks. aria-disabled is used instead of disabled so
 // the button the user pressed keeps keyboard focus; a browser drops focus from a disabled
-// button.
+// button. The Open link does the same, so the page is not left while a change is saving.
 //
 // On a phone (wireframe 04, D5) each row becomes a small card: number and title on top,
 // status and last saved below, then the action buttons, wrapping onto more lines if needed
@@ -147,6 +150,24 @@ function EpisodeButton({ busy, onClick, className, episodeId, control, children,
     >
       {children}
     </button>
+  );
+}
+
+// The Open link: the episode's Notes step in the workspace. While busy it says it is
+// unavailable and a click does not leave the page, like the buttons above.
+function OpenLink({ busy, episode }) {
+  return (
+    <Link
+      to={`/episodes/${encodeURIComponent(episode.id)}/notes`}
+      data-episode-id={episode.id}
+      data-control="open"
+      aria-disabled={busy || undefined}
+      onClick={busy ? (event) => event.preventDefault() : undefined}
+      aria-label={`Open episode ${episode.number}`}
+      className={`${ACTION_CLASS} text-accent`}
+    >
+      Open
+    </Link>
   );
 }
 
@@ -453,6 +474,7 @@ export default function EpisodeList({
                 {/* On a phone the buttons take their own line and wrap if needed. */}
                 <td role="cell" className={`basis-full ${CELL} sm:py-1.5`}>
                   <div className="-ml-2 flex flex-wrap gap-x-1 sm:whitespace-nowrap">
+                    <OpenLink busy={busy} episode={episode} />
                     <EpisodeButton
                       busy={busy}
                       episodeId={episode.id}
