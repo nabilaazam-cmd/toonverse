@@ -1,20 +1,24 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { login, logout } from '../../mocks/authMocks.js';
 import { resetSeriesMocks } from '../../mocks/seriesMocks.js';
 import { ToastProvider } from '../../components/ui/Toast.jsx';
+import EpisodeWorkspace from '../workspace/EpisodeWorkspace.jsx';
 import SeriesPage from './SeriesPage.jsx';
 
 // The FYP 1 check of Task 4.14 (plan, PR #71): the episode actions work against the mock
 // series module in client/src/mocks/ (Issue #21 D8), with no backend. The mock keeps changes in
 // memory only: they stay while the app runs and are gone after a page reload, which starts the
 // mock data afresh (resetSeriesMocks() here does what the reload does). Keeping the order after
-// a refresh is an FYP 2 check and is not tested here.
+// a refresh is an FYP 2 check and is not tested here. The Open link (Task 4.17) is followed
+// into the real episode workspace (Task 4.16).
 vi.mock('../../mocks/mockMode.js', () => ({ USE_MOCKS: true }));
 
 // The second demo series in seriesMocks.js: episodes 1, 3 and 4.
 const SECOND_SERIES = '6730f2c4d5e6f7a8b9c0d1e3';
+// Its episode 1, "[Mock] Pilot".
+const PILOT = '6730f6c0d1e2f3a4b5c6d7e8';
 
 function renderPage() {
   return render(
@@ -23,6 +27,25 @@ function renderPage() {
         <Routes>
           <Route path="/series/:seriesId" element={<SeriesPage />} />
         </Routes>
+      </MemoryRouter>
+    </ToastProvider>,
+  );
+}
+
+function LocationDisplay() {
+  return <p data-testid="location">{useLocation().pathname}</p>;
+}
+
+// The series page and the real workspace (Task 4.16), so the Open link can be followed.
+function renderApp() {
+  return render(
+    <ToastProvider>
+      <MemoryRouter initialEntries={[`/series/${SECOND_SERIES}`]}>
+        <Routes>
+          <Route path="/series/:seriesId" element={<SeriesPage />} />
+          <Route path="/episodes/:episodeId/:step" element={<EpisodeWorkspace />} />
+        </Routes>
+        <LocationDisplay />
       </MemoryRouter>
     </ToastProvider>,
   );
@@ -102,5 +125,30 @@ describe('Episode actions with the mock series module (FYP 1)', () => {
     await act(async () => fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' })));
     await screen.findByText('Episode deleted');
     expect(shownRows()).toEqual(['1 [Mock] Pilot', '4 (untitled)', '5 Kite Festival']);
+  });
+
+  it('Open shows the episode in the workspace, and the back link returns to the series', async () => {
+    renderApp();
+    await screen.findByRole('heading', { level: 1, name: '[Mock] Second demo series' });
+
+    // Move episode 1 down first: the workspace shows the new number from the mock.
+    fireEvent.click(screen.getByRole('button', { name: 'Move episode 1 down' }));
+    await waitFor(() => expect(shownRows()[0]).toBe('1 [Mock] Episode three'));
+
+    fireEvent.click(screen.getByRole('link', { name: 'Open episode 2' }));
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Episode 2: [Mock] Pilot' }),
+    ).toBeTruthy();
+    expect(screen.getByTestId('location').textContent).toBe(`/episodes/${PILOT}/notes`);
+    const notes = screen.getByRole('region', { name: 'Notes' });
+    expect(within(notes).getByText('Coming soon (Task 098)')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('link', { name: /Back to \[Mock\] Second demo series/ }));
+
+    await screen.findByRole('heading', { level: 1, name: '[Mock] Second demo series' });
+    expect(screen.getByTestId('location').textContent).toBe(`/series/${SECOND_SERIES}`);
+    // The new order is still there: it is kept in memory while the app runs.
+    expect(shownRows()).toEqual(['1 [Mock] Episode three', '2 [Mock] Pilot', '3 (untitled)']);
   });
 });
