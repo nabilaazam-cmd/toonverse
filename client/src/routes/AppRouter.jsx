@@ -8,6 +8,9 @@ import LoginPage from '../features/auth/LoginPage.jsx';
 import ProfilePage from '../features/profile/ProfilePage.jsx';
 import DashboardPage from '../features/dashboard/DashboardPage.jsx';
 import SeriesPage from '../features/series/SeriesPage.jsx';
+import EpisodeWorkspace, {
+  EpisodeWorkspaceRedirect,
+} from '../features/workspace/EpisodeWorkspace.jsx';
 import ProtectedRoute from './ProtectedRoute.jsx';
 import AdminRoute from './AdminRoute.jsx';
 
@@ -43,11 +46,10 @@ const router = createBrowserRouter([
         children: [
           { path: '/dashboard', element: <DashboardPage /> },
           { path: '/series/:seriesId', element: <SeriesPage /> },
-          // Target of the dashboard's "Continue" links (Task 088), until its real page exists.
-          {
-            path: '/episodes/:id/notes',
-            element: <Placeholder heading="Episode notes" message="Coming soon (Task 093)" />,
-          },
+          // The episode workspace (Task 4.16). The dashboard's "Continue" links open its
+          // Notes step; an address without a step goes to the Notes step.
+          { path: '/episodes/:episodeId', element: <EpisodeWorkspaceRedirect /> },
+          { path: '/episodes/:episodeId/:step', element: <EpisodeWorkspace /> },
           { path: '/profile', element: <ProfilePage /> },
           {
             // Admins only: other logged-in users see the 403 page.
