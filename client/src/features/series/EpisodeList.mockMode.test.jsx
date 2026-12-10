@@ -142,7 +142,8 @@ describe('Episode actions with the mock series module (FYP 1)', () => {
     ).toBeTruthy();
     expect(screen.getByTestId('location').textContent).toBe(`/episodes/${PILOT}/notes`);
     const notes = screen.getByRole('region', { name: 'Notes' });
-    expect(within(notes).getByText('Coming soon (Task 098)')).toBeTruthy();
+    // The Notes step (Task 5.4) loads the episode's notes: none have been saved for it yet.
+    expect((await within(notes).findByLabelText('Episode notes')).value).toBe('');
 
     fireEvent.click(screen.getByRole('link', { name: /Back to \[Mock\] Second demo series/ }));
 

@@ -6,6 +6,7 @@ import Button from '../../components/ui/Button.jsx';
 import FormError from '../../components/ui/FormError.jsx';
 import NotFound from '../../components/ui/NotFound.jsx';
 import Spinner from '../../components/ui/Spinner.jsx';
+import NotesStep from '../notes/NotesStep.jsx';
 
 // The episode workspace at /episodes/:episodeId/:step (Task 4.16), following wireframe 05:
 // the frame around the creator flow. It loads one of the user's episodes
@@ -50,10 +51,11 @@ function StepPlaceholder({ step }) {
   return <p className="mt-2 text-muted">Coming soon (Task {step.task})</p>;
 }
 
-// The five steps, in order. slug is the last part of the address; task is the later task that
-// builds the step. Each later task replaces its step's component with the real one.
+// The five steps, in order. slug is the last part of the address; task is the task that builds
+// the step. Each later task replaces its step's placeholder with the real component, which gets
+// the step, the loaded episode and its series. Notes is the real step (Task 5.4).
 export const STEPS = [
-  { slug: 'notes', label: 'Notes', task: '098', component: StepPlaceholder },
+  { slug: 'notes', label: 'Notes', task: '098', component: NotesStep },
   { slug: 'draw', label: 'Draw', task: '117', component: StepPlaceholder },
   { slug: 'panels', label: 'Panels', task: '123', component: StepPlaceholder },
   { slug: 'preview', label: 'Preview', task: '165', component: StepPlaceholder },

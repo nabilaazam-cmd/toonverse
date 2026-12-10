@@ -30,6 +30,11 @@ vi.mock('../../api/episodes.js', () => ({
   updateEpisode: vi.fn(),
   deleteEpisode: vi.fn(),
 }));
+// The real Notes step (Task 5.4) has its own tests (NotesStep.test.jsx). Here a stand-in shows
+// which episode the workspace handed to it.
+vi.mock('../notes/NotesStep.jsx', () => ({
+  default: ({ episode }) => <p>Notes step for episode {episode.number}</p>,
+}));
 
 const SERIES_ID = '6730f2c4d5e6f7a8b9c0d1e2';
 const EPISODE_ID = '6730f7d1e2f3a4b5c6d7e8f9';
@@ -60,7 +65,7 @@ const EPISODE = {
 };
 
 const PLACEHOLDERS = {
-  notes: 'Coming soon (Task 098)',
+  notes: 'Notes step for episode 3',
   draw: 'Coming soon (Task 117)',
   panels: 'Coming soon (Task 123)',
   preview: 'Coming soon (Task 165)',

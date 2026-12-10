@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { login, logout, register } from '../../mocks/authMocks.js';
 import { resetSeriesMocks } from '../../mocks/seriesMocks.js';
+import { resetNotesMocks } from '../../mocks/notesMocks.js';
 import { ToastProvider } from '../../components/ui/Toast.jsx';
 import DashboardPage from '../dashboard/DashboardPage.jsx';
 import EpisodeWorkspace, { EpisodeWorkspaceRedirect, STEPS } from './EpisodeWorkspace.jsx';
@@ -52,6 +53,7 @@ function currentStep() {
 beforeEach(async () => {
   localStorage.clear();
   resetSeriesMocks();
+  resetNotesMocks();
   await login({ email: 'ayesha@example.com', password: 'demo-password-1' });
 });
 
@@ -85,7 +87,27 @@ describe('Episode workspace with the mock series module (FYP 1)', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Episode 1' })).toBeTruthy();
     expect(location()).toBe(`/episodes/${MOONLIT_EPISODE_1}/notes`);
     expect(currentStep().textContent).toBe('1. Notes');
-    expect(screen.getByText('Coming soon (Task 098)')).toBeTruthy();
+    // The Notes step (Task 5.4) shows the episode's saved demo note.
+    const notes = await screen.findByLabelText('Episode notes');
+    expect(notes.value).toBe('Mina finds a key in the flour sack.');
+  });
+
+  it('notes saved in the Notes step are there again after visiting another step', async () => {
+    renderApp(`/episodes/${MOONLIT_EPISODE_1}/notes`);
+
+    const notes = await screen.findByLabelText('Episode notes');
+    fireEvent.change(notes, { target: { value: 'Premise: Mina opens the shop at midnight.' } });
+    expect(screen.getByRole('status').textContent).toBe('Unsaved changes');
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(screen.getByRole('status').textContent).toMatch(/^Saved at /));
+
+    fireEvent.click(screen.getByRole('link', { name: '2. Draw' }));
+    expect(await screen.findByRole('region', { name: 'Draw' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('link', { name: '1. Notes' }));
+
+    const reloaded = await screen.findByLabelText('Episode notes');
+    expect(reloaded.value).toBe('Premise: Mina opens the shop at midnight.');
+    expect(screen.getByRole('status').textContent).toMatch(/^Saved at /);
   });
 
   it('another user opening Ayesha’s episode sees "Episode not found", with none of her data', async () => {
