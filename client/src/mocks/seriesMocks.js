@@ -388,3 +388,87 @@ export async function deleteEpisode(episodeId) {
   findOwnEpisode(userId, episodeId);
   episodeList = episodeList.filter((episode) => episode.id !== episodeId);
 }
+
+// GET /api/discover: public list of series with at least one published episode.
+// Extra demo entries are only for the FYP 1 mock Discover page; they do not
+// appear in the creator's private dashboard list.
+const DISCOVER_DEMO_SERIES = Array.from({ length: 12 }, (_, index) => {
+  const number = index + 1;
+  const id = `d180000000000000000000${String(number).padStart(2, '0')}`;
+  const publishedAt = new Date(
+    Date.UTC(2026, 11, 11 - index, 12, 0, 0),
+  ).toISOString();
+
+  return {
+    series: {
+      id,
+      title: `Demo Webcomic ${number}`,
+      description: 'A published mock series for Discover pagination.',
+    },
+    creator: {
+      id: 'd18000000000000000000000',
+      name: 'ToonVerse Creator',
+    },
+    latestEpisode: {
+      id: `e180000000000000000000${String(number).padStart(2, '0')}`,
+      number: 1,
+      title: 'Episode 1',
+      publishedAt,
+    },
+    publishedCount: 1,
+  };
+});
+
+export async function getDiscoverSeries({ page = 1, limit = 12 } = {}) {
+  throwIfProblems([
+    Number.isInteger(page) && page >= 1
+      ? null
+      : { field: 'page', message: 'Page must be an integer of at least 1.' },
+    Number.isInteger(limit) && limit >= 1 && limit <= 24
+      ? null
+      : { field: 'limit', message: 'Limit must be an integer from 1 to 24.' },
+  ]);
+
+  const realItems = seriesList.flatMap((series) => {
+    const publishedEpisodes = episodesOf(series.id)
+      .filter((episode) => episode.status === 'published' && episode.publishedAt)
+      .sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
+
+    if (publishedEpisodes.length === 0) return [];
+
+    const latest = publishedEpisodes[0];
+
+    return [{
+      series: {
+        id: series.id,
+        title: series.title,
+        description: series.description,
+      },
+      creator: {
+        id: series.creator,
+        name: series.creator === AYESHA_ID ? 'Ayesha Khan' : 'ToonVerse Creator',
+      },
+      latestEpisode: {
+        id: latest.id,
+        number: latest.number,
+        title: latest.title,
+        publishedAt: latest.publishedAt,
+      },
+      publishedCount: publishedEpisodes.length,
+    }];
+  });
+
+  const items = [...realItems, ...DISCOVER_DEMO_SERIES].sort(
+    (a, b) =>
+      b.latestEpisode.publishedAt.localeCompare(a.latestEpisode.publishedAt),
+  );
+
+  const start = (page - 1) * limit;
+
+  return {
+    items: items.slice(start, start + limit),
+    page,
+    limit,
+    hasMore: start + limit < items.length,
+  };
+}
