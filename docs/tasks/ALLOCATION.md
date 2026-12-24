@@ -23,8 +23,8 @@ Members may contribute outside their area. These areas guide the allocation; the
 | Member | Total | Planning 001–011 | MVP build 012–186 | After MVP 187–284 |
 |---|---|---|---|---|
 | Nabila Azam | 101 | 2 | 63 | 36 |
-| Khadija Gulzar | 103 | 6 | 69 | 28 |
-| Shumail Mirzaa | 80 | 3 | 43 | 34 |
+| Khadija Gulzar | 105 | 6 | 71 | 28 |
+| Shumail Mirzaa | 78 | 3 | 41 | 34 |
 | **All** | **284** | 11 | 175 | 98 |
 
 ## Shared tasks (one primary owner; every contribution recorded)
@@ -165,8 +165,8 @@ Members may contribute outside their area. These areas guide the allocation; the
 | 106 | 6.10 | Build the toolbar with brush settings | Shumail Mirzaa | Canvas engine: tools, layers, undo/redo | planned |  |
 | 107 | 6.11 | Implement the eraser tool | Shumail Mirzaa | Canvas engine: tools, layers, undo/redo | planned |  |
 | 108 | 6.12 | Build the colour picker | Shumail Mirzaa | Canvas engine: tools, layers, undo/redo | planned |  |
-| 109 | 6.13 | Build the layers panel | Shumail Mirzaa | Canvas engine: tools, layers, undo/redo | planned |  |
-| 110 | 6.14 | Add the layer limit | Shumail Mirzaa | Canvas engine: tools, layers, undo/redo | planned |  |
+| 109 | 6.13 | Build the layers panel | Khadija Gulzar | Canvas engine: tools, layers, undo/redo | planned |  |
+| 110 | 6.14 | Add the layer limit | Khadija Gulzar | Canvas engine: tools, layers, undo/redo | planned |  |
 | 111 | 6.15 | Add undo/redo buttons and shortcuts | Shumail Mirzaa | Canvas engine: tools, layers, undo/redo | planned |  |
 | 112 | 6.16 | Implement zoom | Nabila Azam | Zoom, pan, serialization, performance, sandbox | planned |  |
 | 113 | 6.17 | Implement pan | Nabila Azam | Zoom, pan, serialization, performance, sandbox | planned |  |
