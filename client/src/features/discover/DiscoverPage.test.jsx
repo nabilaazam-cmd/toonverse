@@ -136,6 +136,17 @@ describe('DiscoverPage series cards', () => {
     expect(screen.getByText('3 published')).toBeTruthy();
   });
 
+  it('links each series title to its series reader page', async () => {
+    await renderLoadedDiscover([FIRST_SERIES, SECOND_SERIES]);
+
+    expect(screen.getByRole('link', { name: 'Moonlit Bakery' }).getAttribute('href')).toBe(
+      '/read/series/series000000000000000001',
+    );
+    expect(screen.getByRole('link', { name: 'Paper Kites' }).getAttribute('href')).toBe(
+      '/read/series/series000000000000000002',
+    );
+  });
+
   it('shows all cards returned by the API', async () => {
     await renderLoadedDiscover([FIRST_SERIES, SECOND_SERIES]);
 

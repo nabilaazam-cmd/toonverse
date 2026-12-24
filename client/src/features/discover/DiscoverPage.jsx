@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router';
 import { getDiscoverSeries } from '../../api/read.js';
 import Button from '../../components/ui/Button.jsx';
 import EmptyState from '../../components/ui/EmptyState.jsx';
@@ -159,7 +160,13 @@ export default function DiscoverPage() {
                     </span>
                   </div>
                   <h3 className="text-lg font-bold">
-                    {item.series.title}
+                    {/* Opens the series reader (Task 10.10). */}
+                    <Link
+                      to={`/read/series/${encodeURIComponent(item.series.id)}`}
+                      className="rounded hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#EF6C4A]"
+                    >
+                      {item.series.title}
+                    </Link>
                   </h3>
                   {item.series.description && (
                     <p className="mt-2 line-clamp-2 text-sm leading-6 text-[#725E53]">
