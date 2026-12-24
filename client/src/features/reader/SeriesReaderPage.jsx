@@ -5,6 +5,7 @@ import Button from '../../components/ui/Button.jsx';
 import FormError from '../../components/ui/FormError.jsx';
 import NotFound from '../../components/ui/NotFound.jsx';
 import Spinner from '../../components/ui/Spinner.jsx';
+import FavoriteButton from './FavoriteButton.jsx';
 
 // The series reader page at /read/series/:seriesId (Task 10.10), following wireframe 09
 // ("Series reader"). Readers see the series title, its creator, the description and the
@@ -21,7 +22,7 @@ import Spinner from '../../components/ui/Spinner.jsx';
 // badly formatted id (400 VALIDATION_ERROR) the same way here, so the page never says which.
 //
 // Each episode row is a link to the Reader view at /read/episodes/:episodeId (Task 10.11,
-// decision E4). The Favorite button in the wireframe is Task 10.14.
+// decision E4). The Favorite button next to the title saves the series (Task 10.14).
 
 const LOAD_ERROR_MESSAGE = "Couldn't load this series.";
 const NOT_FOUND_MESSAGE = "This series doesn't exist, or it isn't published.";
@@ -112,8 +113,15 @@ function SeriesReaderContent({ seriesId }) {
 function SeriesDetails({ series, episodes }) {
   return (
     <>
-      <h1 className="text-3xl font-bold break-words">{series.title}</h1>
-      <p className="mt-1 text-muted">by {series.creator.name}</p>
+      {/* The Favorite button sits next to the title (Task 10.14, wireframe 09); on a phone it
+          wraps under it. */}
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+        <div className="min-w-0">
+          <h1 className="text-3xl font-bold break-words">{series.title}</h1>
+          <p className="mt-1 text-muted">by {series.creator.name}</p>
+        </div>
+        <FavoriteButton seriesId={series.id} />
+      </div>
       {series.description && (
         <p className="mt-4 break-words whitespace-pre-line">{series.description}</p>
       )}

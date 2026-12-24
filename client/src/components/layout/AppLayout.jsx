@@ -8,7 +8,7 @@ import GuestBanner from './GuestBanner.jsx';
 // The frame around every page (Task 3.22): a header with the Toonverse name, a Discover link,
 // and links that depend on who is using the app. The page itself is shown below by <Outlet />,
 // and each page keeps its own <main>.
-//   logged in:            Dashboard, Profile, Log out
+//   logged in:            Dashboard, Favorites (Task 10.14), Profile, Log out
 //   visitor or guest:     Log in, Register
 //   guest only:           the guest banner under the header, on every page (Task 3.27)
 //   still checking (loading): no login links yet, so the wrong ones never flash
@@ -82,6 +82,9 @@ export default function AppLayout() {
               <>
                 <NavLink to="/dashboard" className={navLinkClass}>
                   Dashboard
+                </NavLink>
+                <NavLink to="/favorites" className={navLinkClass}>
+                  Favorites
                 </NavLink>
                 <NavLink to="/profile" className={navLinkClass}>
                   Profile

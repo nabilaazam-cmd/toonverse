@@ -4,6 +4,7 @@ import AppLayout from '../components/layout/AppLayout.jsx';
 import DiscoverPage from '../features/discover/DiscoverPage.jsx';
 import SeriesReaderPage from '../features/reader/SeriesReaderPage.jsx';
 import ReaderView from '../features/reader/ReaderView.jsx';
+import FavoritesPage from '../features/favorites/FavoritesPage.jsx';
 import CanvasSpike from '../features/canvas/spike/CanvasSpike.jsx';
 import RegisterPage from '../features/auth/RegisterPage.jsx';
 import LoginPage from '../features/auth/LoginPage.jsx';
@@ -57,6 +58,8 @@ const router = createBrowserRouter([
           { path: '/episodes/:episodeId', element: <EpisodeWorkspaceRedirect /> },
           { path: '/episodes/:episodeId/:step', element: <EpisodeWorkspace /> },
           { path: '/profile', element: <ProfilePage /> },
+          // The Favorites page (Task 10.14) needs a login, like the favorites API.
+          { path: '/favorites', element: <FavoritesPage /> },
           {
             // Admins only: other logged-in users see the 403 page.
             element: <AdminRoute />,

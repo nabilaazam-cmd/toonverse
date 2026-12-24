@@ -9,6 +9,12 @@ vi.mock('../../api/read.js', () => ({
   getReadEpisode: vi.fn(),
 }));
 
+// The Favorite button (Task 10.14) has its own tests in FavoriteButton.test.jsx. Here a
+// stand-in shows which series it was given, so the Reader view can be tested without a login.
+vi.mock('./FavoriteButton.jsx', () => ({
+  default: ({ seriesId }) => <span data-testid="favorite-button">{seriesId}</span>,
+}));
+
 const SERIES_ID = '6730f2c4d5e6f7a8b9c0d1e2';
 const EPISODE_ID = '6730f3e6f7a8b9c0d1e2f3a4';
 
@@ -147,6 +153,12 @@ describe('ReaderView episode', () => {
     fireEvent.click(screen.getByRole('link', { name: /Back to series/ }));
 
     expect(screen.getByText(`Series page ${SERIES_ID}`)).toBeTruthy();
+  });
+
+  it("shows the Favorite button for the episode's series (Task 10.14)", async () => {
+    await renderLoaded();
+
+    expect(screen.getByTestId('favorite-button').textContent).toBe(SERIES_ID);
   });
 });
 
