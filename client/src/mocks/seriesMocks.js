@@ -472,3 +472,53 @@ export async function getDiscoverSeries({ page = 1, limit = 12 } = {}) {
     hasMore: start + limit < items.length,
   };
 }
+
+// ---------- public reading ----------
+
+// GET /api/read/series/:seriesId (docs/api.md "Public reading", Tasks 10.7 and 10.10): a series
+// and its published episodes for the series reader page. It is public, so it works for guests
+// and never checks who is logged in.
+//   - Only episodes whose status is 'published' are listed, in number order. Drafts and
+//     unpublished episodes never appear, not even to their owner, and not even when an
+//     unpublished episode still has a publishedAt date.
+//   - A series with no published episode gives 404 NOT_FOUND, exactly like one that does not
+//     exist (S12); a badly formatted id gives 400 VALIDATION_ERROR.
+//   - Only the public fields are returned: never status, lastSavedAt or other draft details.
+// The 12 Discover-only demo series above can be opened too (Task 181 decision D3), each with
+// the one published episode its Discover card shows.
+export async function getReadSeries(seriesId) {
+  throwIfProblems([checkId('seriesId', seriesId)]);
+
+  const demo = DISCOVER_DEMO_SERIES.find((item) => item.series.id === seriesId);
+  if (demo) {
+    return {
+      series: { ...demo.series, creator: { ...demo.creator } },
+      episodes: [{ ...demo.latestEpisode }],
+    };
+  }
+
+  const record = seriesList.find((item) => item.id === seriesId);
+  const published = record
+    ? episodesOf(record.id).filter((episode) => episode.status === 'published')
+    : [];
+  if (published.length === 0) throw notFound('Series');
+
+  return {
+    series: {
+      id: record.id,
+      title: record.title,
+      description: record.description,
+      // The same public name as on the Discover cards (getDiscoverSeries above).
+      creator: {
+        id: record.creator,
+        name: record.creator === AYESHA_ID ? 'Ayesha Khan' : 'ToonVerse Creator',
+      },
+    },
+    episodes: published.map(({ id, number, title, publishedAt }) => ({
+      id,
+      number,
+      title,
+      publishedAt,
+    })),
+  };
+}
