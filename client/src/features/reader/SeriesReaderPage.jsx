@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useParams } from 'react-router';
+import { Link, useParams } from 'react-router';
 import { getReadSeries } from '../../api/read.js';
 import Button from '../../components/ui/Button.jsx';
 import FormError from '../../components/ui/FormError.jsx';
@@ -20,9 +20,8 @@ import Spinner from '../../components/ui/Spinner.jsx';
 // Not found: the API answers a missing series, a series with no published episode (S12) and a
 // badly formatted id (400 VALIDATION_ERROR) the same way here, so the page never says which.
 //
-// The episode rows are plain text for now: the episode reader (/read/episodes/:episodeId) comes
-// in Task 10.11, which makes them links (Task 181 decision D1). The Favorite button in the
-// wireframe is Task 10.14.
+// Each episode row is a link to the Reader view at /read/episodes/:episodeId (Task 10.11,
+// decision E4). The Favorite button in the wireframe is Task 10.14.
 
 const LOAD_ERROR_MESSAGE = "Couldn't load this series.";
 const NOT_FOUND_MESSAGE = "This series doesn't exist, or it isn't published.";
@@ -125,14 +124,19 @@ function SeriesDetails({ series, episodes }) {
         </h2>
         <ol className="mt-3 divide-y divide-ink/10 border-y border-ink/10">
           {episodes.map((episode) => (
-            <li key={episode.id} className="flex items-baseline gap-4 py-3">
-              <span className="w-16 shrink-0 font-semibold">Ep. {episode.number}</span>
-              <span className="min-w-0 flex-1 break-words">
-                {episode.title || <span className="text-muted">(untitled)</span>}
-              </span>
-              <time dateTime={episode.publishedAt} className="shrink-0 text-sm text-muted">
-                {formatEpisodeDate(episode.publishedAt)}
-              </time>
+            <li key={episode.id}>
+              <Link
+                to={`/read/episodes/${encodeURIComponent(episode.id)}`}
+                className="flex items-baseline gap-4 py-3 hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              >
+                <span className="w-16 shrink-0 font-semibold">Ep. {episode.number}</span>
+                <span className="min-w-0 flex-1 break-words">
+                  {episode.title || <span className="text-muted">(untitled)</span>}
+                </span>
+                <time dateTime={episode.publishedAt} className="shrink-0 text-sm text-muted">
+                  {formatEpisodeDate(episode.publishedAt)}
+                </time>
+              </Link>
             </li>
           ))}
         </ol>

@@ -24,3 +24,14 @@ export async function getReadSeries(seriesId) {
   if (USE_MOCKS) return mocks.getReadSeries(seriesId);
   return request('GET', `/api/read/series/${encodeURIComponent(seriesId)}`);
 }
+
+// GET /api/read/episodes/:episodeId (docs/api.md "Public reading"): one published episode for
+// the Reader view (Task 10.11). Public: no login is needed.
+// Returns { episode: { id, series, number, title, publishedAt }, images, previousEpisodeId,
+// nextEpisodeId }: the panel image URLs in order, and the nearest published episodes before and
+// after it (null at either end). A draft, an unpublished or a missing episode gives NOT_FOUND
+// (404); a badly formatted id gives VALIDATION_ERROR (400).
+export async function getReadEpisode(episodeId) {
+  if (USE_MOCKS) return mocks.getReadEpisode(episodeId);
+  return request('GET', `/api/read/episodes/${encodeURIComponent(episodeId)}`);
+}

@@ -125,7 +125,7 @@ describe('Series reader mock: not found and bad ids', () => {
 });
 
 describe('Series reader mock: every Discover card can be opened', () => {
-  it('serves each of the 12 Discover-only demo series with its one published episode', async () => {
+  it('serves each of the 12 Discover-only demo series with its published episodes', async () => {
     const demoItems = [...(await getDiscoverSeries({ page: 1, limit: 24 })).items].filter((item) =>
       item.series.id.startsWith('d180'),
     );
@@ -134,8 +134,20 @@ describe('Series reader mock: every Discover card can be opened', () => {
     for (const item of demoItems) {
       const { series, episodes } = await getReadSeries(item.series.id);
       expect(series).toEqual({ ...item.series, creator: item.creator });
-      expect(episodes).toEqual([item.latestEpisode]);
+      expect(episodes).toHaveLength(item.publishedCount);
+      expect(episodes).toContainEqual(item.latestEpisode);
     }
+  });
+
+  // Demo Webcomic 1 has episodes 1, 3 and 4 published and episode 2 unpublished (Task 182 E2).
+  it('lists several published episodes in number order and skips an unpublished one', async () => {
+    const { episodes } = await getReadSeries('d18000000000000000000001');
+
+    expect(episodes.map((episode) => [episode.number, episode.title])).toEqual([
+      [1, 'Episode 1'],
+      [3, 'Episode 3'],
+      [4, 'Episode 4'],
+    ]);
   });
 
   it('opens every series that Discover lists, with its latest episode included', async () => {
