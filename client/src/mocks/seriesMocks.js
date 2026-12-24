@@ -524,6 +524,42 @@ export async function getDiscoverSeries({ page = 1, limit = 12 } = {}) {
   };
 }
 
+// The Discover item of one series (docs/api.md "Public reader objects"), built the same way as
+// the items getDiscoverSeries() lists, or null when the series does not exist or has no
+// published episode. The FYP 1 favorites mock (favoritesMocks.js, Task 10.14) uses it to check
+// that a series can be favorited and to build the Favorites list.
+export function getDiscoverItem(seriesId) {
+  const demo = DISCOVER_DEMO_SERIES.find((item) => item.series.id === seriesId);
+  if (demo) {
+    return {
+      series: { ...demo.series },
+      creator: { ...demo.creator },
+      latestEpisode: { ...demo.latestEpisode },
+      publishedCount: demo.publishedCount,
+    };
+  }
+
+  const record = seriesList.find((item) => item.id === seriesId);
+  if (!record) return null;
+  const published = episodesOf(record.id).filter(
+    (episode) => episode.status === 'published' && episode.publishedAt,
+  );
+  if (published.length === 0) return null;
+  const latest = published.reduce((best, episode) =>
+    episode.publishedAt > best.publishedAt ? episode : best,
+  );
+
+  return {
+    series: { id: record.id, title: record.title, description: record.description },
+    creator: {
+      id: record.creator,
+      name: record.creator === AYESHA_ID ? 'Ayesha Khan' : 'ToonVerse Creator',
+    },
+    latestEpisode: publicEpisode(latest),
+    publishedCount: published.length,
+  };
+}
+
 // ---------- public reading ----------
 
 // GET /api/read/series/:seriesId (docs/api.md "Public reading", Tasks 10.7 and 10.10): a series

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
+import { AuthProvider } from '../../context/AuthContext.jsx';
 import { logout } from '../../mocks/authMocks.js';
 import { resetSeriesMocks } from '../../mocks/seriesMocks.js';
 import DiscoverPage from '../discover/DiscoverPage.jsx';
@@ -16,15 +17,19 @@ const DEMO_EP2_UNPUBLISHED = 'e18000000000000000000102';
 const DEMO_EP3 = 'e18000000000000000000103';
 const SEED_DRAFT = '6730f8e2f3a4b5c6d7e8f9a0';
 
+// AuthProvider: the pages' Favorite button (Task 10.14) needs the login state. Nobody is logged
+// in here, so it is the guest version of the button.
 function renderApp(path) {
   return render(
-    <MemoryRouter initialEntries={[path]}>
-      <Routes>
-        <Route path="/" element={<DiscoverPage />} />
-        <Route path="/read/series/:seriesId" element={<SeriesReaderPage />} />
-        <Route path="/read/episodes/:episodeId" element={<ReaderView />} />
-      </Routes>
-    </MemoryRouter>,
+    <AuthProvider>
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route path="/" element={<DiscoverPage />} />
+          <Route path="/read/series/:seriesId" element={<SeriesReaderPage />} />
+          <Route path="/read/episodes/:episodeId" element={<ReaderView />} />
+        </Routes>
+      </MemoryRouter>
+    </AuthProvider>,
   );
 }
 

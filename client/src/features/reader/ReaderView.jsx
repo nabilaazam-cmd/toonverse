@@ -5,6 +5,7 @@ import Button from '../../components/ui/Button.jsx';
 import FormError from '../../components/ui/FormError.jsx';
 import NotFound from '../../components/ui/NotFound.jsx';
 import Spinner from '../../components/ui/Spinner.jsx';
+import FavoriteButton from './FavoriteButton.jsx';
 
 // The Reader view at /read/episodes/:episodeId (Task 10.11), following wireframe 09 ("Episode
 // reader"). It loads one published episode (GET /api/read/episodes/:episodeId) and shows its
@@ -25,7 +26,7 @@ import Spinner from '../../components/ui/Spinner.jsx';
 // States: loading, not available, error ("Try again" loads again), and the episode itself.
 // Not available: the API answers a missing, draft or unpublished episode with 404 and a badly
 // formatted id with 400; all of these show "Episode not available", which never says which.
-// The Favorite button in the wireframe is Task 10.14.
+// The Favorite button beside the heading saves the episode's series (Task 10.14).
 
 const LOAD_ERROR_MESSAGE = "Couldn't load this episode.";
 const NOT_AVAILABLE_MESSAGE = "This episode doesn't exist, or it isn't published.";
@@ -133,7 +134,12 @@ function EpisodeReader({ episode, images, previousEpisodeId, nextEpisodeId }) {
         <Link to={`/read/series/${encodeURIComponent(episode.series)}`} className={BACK_LINK_CLASS}>
           <span aria-hidden="true">&lt;</span> Back to series
         </Link>
-        <h1 className="mt-3 text-2xl font-bold break-words">{episodeHeading(episode)}</h1>
+        {/* The Favorite button saves this episode's series (Task 10.14); it sits beside the
+            heading, as in wireframe 09, and wraps under it on a phone. */}
+        <div className="mt-3 flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+          <h1 className="min-w-0 text-2xl font-bold break-words">{episodeHeading(episode)}</h1>
+          <FavoriteButton seriesId={episode.series} />
+        </div>
       </div>
 
       {/* The panels, one under another with no gaps, as a webcomic is read. */}

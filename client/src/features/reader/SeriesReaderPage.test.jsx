@@ -9,6 +9,12 @@ vi.mock('../../api/read.js', () => ({
   getReadSeries: vi.fn(),
 }));
 
+// The Favorite button (Task 10.14) has its own tests in FavoriteButton.test.jsx. Here a
+// stand-in shows which series it was given, so this page can be tested without a login.
+vi.mock('./FavoriteButton.jsx', () => ({
+  default: ({ seriesId }) => <span data-testid="favorite-button">{seriesId}</span>,
+}));
+
 const SERIES_ID = '6730f2c4d5e6f7a8b9c0d1e2';
 
 // Dates at midday UTC, so they fall on the same day in every time zone the tests may run in.
@@ -127,6 +133,12 @@ describe('SeriesReaderPage series details', () => {
 
     expect(screen.getByText('by Ayesha Khan')).toBeTruthy();
     expect(screen.queryByText('A baker who can only open her shop at night.')).toBeNull();
+  });
+
+  it('shows the Favorite button for this series (Task 10.14)', async () => {
+    await renderLoaded();
+
+    expect(screen.getByTestId('favorite-button').textContent).toBe(SERIES_ID);
   });
 });
 

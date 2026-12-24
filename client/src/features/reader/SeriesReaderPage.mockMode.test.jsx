@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
+import { AuthProvider } from '../../context/AuthContext.jsx';
 import { logout } from '../../mocks/authMocks.js';
 import { resetSeriesMocks } from '../../mocks/seriesMocks.js';
 import DiscoverPage from '../discover/DiscoverPage.jsx';
@@ -14,14 +15,18 @@ vi.mock('../../mocks/mockMode.js', () => ({ USE_MOCKS: true }));
 const MOONLIT = '6730f2c4d5e6f7a8b9c0d1e2';
 const SECOND_SERIES = '6730f2c4d5e6f7a8b9c0d1e3';
 
+// AuthProvider: the page's Favorite button (Task 10.14) needs the login state. Nobody is logged
+// in here, so it is the guest version of the button.
 function renderApp(path) {
   return render(
-    <MemoryRouter initialEntries={[path]}>
-      <Routes>
-        <Route path="/" element={<DiscoverPage />} />
-        <Route path="/read/series/:seriesId" element={<SeriesReaderPage />} />
-      </Routes>
-    </MemoryRouter>,
+    <AuthProvider>
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route path="/" element={<DiscoverPage />} />
+          <Route path="/read/series/:seriesId" element={<SeriesReaderPage />} />
+        </Routes>
+      </MemoryRouter>
+    </AuthProvider>,
   );
 }
 
