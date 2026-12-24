@@ -389,33 +389,84 @@ export async function deleteEpisode(episodeId) {
   episodeList = episodeList.filter((episode) => episode.id !== episodeId);
 }
 
-// GET /api/discover: public list of series with at least one published episode.
-// Extra demo entries are only for the FYP 1 mock Discover page; they do not
-// appear in the creator's private dashboard list.
-const DISCOVER_DEMO_SERIES = Array.from({ length: 12 }, (_, index) => {
-  const number = index + 1;
-  const id = `d180000000000000000000${String(number).padStart(2, '0')}`;
-  const publishedAt = new Date(
-    Date.UTC(2026, 11, 11 - index, 12, 0, 0),
-  ).toISOString();
+// ---------- Discover-only demo series ----------
 
+// 12 demo series that exist only for the public pages in mock mode (Discover, the series
+// reader and the Reader view). They never appear in a creator's private dashboard list.
+//
+// Each has one published episode with 3 panels, except Demo Webcomic 1 (Task 182 decisions E2
+// and E3), which shows the Reader view's Previous and Next:
+//   - episodes 1, 3 and 4 are published, and episode 3 has 20 panels;
+//   - episode 2 is unpublished (it keeps the publishedAt date from when it was published),
+//     so Previous and Next skip it and it can never be read.
+const DEMO_CREATOR = { id: 'd18000000000000000000000', name: 'ToonVerse Creator' };
+
+function demoDate(day, hour = 12) {
+  return new Date(Date.UTC(2026, 11, day, hour, 0, 0)).toISOString();
+}
+
+const DEMO_SERIES = Array.from({ length: 12 }, (_, index) => ({
+  id: `d180000000000000000000${String(index + 1).padStart(2, '0')}`,
+  title: `Demo Webcomic ${index + 1}`,
+  description: 'A published mock series for Discover pagination.',
+}));
+
+// The demo episodes, in the same form as the seed episodes above, plus panelCount: the number
+// of panel images the mock Reader view shows (Task 182 decision E1).
+const DEMO_EPISODES = DEMO_SERIES.flatMap((series, index) => {
+  const episodeOne = {
+    // The id the Discover card used for this episode before Task 182, kept unchanged.
+    id: `e180000000000000000000${String(index + 1).padStart(2, '0')}`,
+    series: series.id,
+    number: 1,
+    title: 'Episode 1',
+    status: 'published',
+    publishedAt: demoDate(11 - index),
+    panelCount: 3,
+  };
+  if (index > 0) return [episodeOne];
+
+  const episode = (number, status, publishedAt, panelCount) => ({
+    id: `e180000000000000000001${String(number).padStart(2, '0')}`,
+    series: series.id,
+    number,
+    title: `Episode ${number}`,
+    status,
+    publishedAt,
+    panelCount,
+  });
+  return [
+    { ...episodeOne, publishedAt: demoDate(9), panelCount: 4 },
+    episode(2, 'unpublished', demoDate(9, 18), 3),
+    episode(3, 'published', demoDate(10), 20),
+    episode(4, 'published', demoDate(11), 3),
+  ];
+});
+
+// The public fields of an episode (docs/api.md "Public reader objects").
+function publicEpisode({ id, number, title, publishedAt }) {
+  return { id, number, title, publishedAt };
+}
+
+// The published episodes of a series, demo or real, in number order.
+function publishedEpisodesOf(seriesId) {
+  return [...DEMO_EPISODES, ...episodeList]
+    .filter((episode) => episode.series === seriesId && episode.status === 'published')
+    .sort((a, b) => a.number - b.number);
+}
+
+// GET /api/discover: public list of series with at least one published episode.
+// The demo series' Discover items, built from their published episodes.
+const DISCOVER_DEMO_SERIES = DEMO_SERIES.map((series) => {
+  const published = publishedEpisodesOf(series.id);
+  const latest = published.reduce((best, episode) =>
+    episode.publishedAt > best.publishedAt ? episode : best,
+  );
   return {
-    series: {
-      id,
-      title: `Demo Webcomic ${number}`,
-      description: 'A published mock series for Discover pagination.',
-    },
-    creator: {
-      id: 'd18000000000000000000000',
-      name: 'ToonVerse Creator',
-    },
-    latestEpisode: {
-      id: `e180000000000000000000${String(number).padStart(2, '0')}`,
-      number: 1,
-      title: 'Episode 1',
-      publishedAt,
-    },
-    publishedCount: 1,
+    series: { ...series },
+    creator: { ...DEMO_CREATOR },
+    latestEpisode: publicEpisode(latest),
+    publishedCount: published.length,
   };
 });
 
@@ -484,23 +535,21 @@ export async function getDiscoverSeries({ page = 1, limit = 12 } = {}) {
 //   - A series with no published episode gives 404 NOT_FOUND, exactly like one that does not
 //     exist (S12); a badly formatted id gives 400 VALIDATION_ERROR.
 //   - Only the public fields are returned: never status, lastSavedAt or other draft details.
-// The 12 Discover-only demo series above can be opened too (Task 181 decision D3), each with
-// the one published episode its Discover card shows.
+// The 12 Discover-only demo series above can be opened too (Task 181 decision D3), with their
+// published episodes.
 export async function getReadSeries(seriesId) {
   throwIfProblems([checkId('seriesId', seriesId)]);
 
-  const demo = DISCOVER_DEMO_SERIES.find((item) => item.series.id === seriesId);
+  const demo = DEMO_SERIES.find((item) => item.id === seriesId);
   if (demo) {
     return {
-      series: { ...demo.series, creator: { ...demo.creator } },
-      episodes: [{ ...demo.latestEpisode }],
+      series: { ...demo, creator: { ...DEMO_CREATOR } },
+      episodes: publishedEpisodesOf(demo.id).map(publicEpisode),
     };
   }
 
   const record = seriesList.find((item) => item.id === seriesId);
-  const published = record
-    ? episodesOf(record.id).filter((episode) => episode.status === 'published')
-    : [];
+  const published = record ? publishedEpisodesOf(record.id) : [];
   if (published.length === 0) throw notFound('Series');
 
   return {
@@ -514,11 +563,50 @@ export async function getReadSeries(seriesId) {
         name: record.creator === AYESHA_ID ? 'Ayesha Khan' : 'ToonVerse Creator',
       },
     },
-    episodes: published.map(({ id, number, title, publishedAt }) => ({
-      id,
-      number,
-      title,
-      publishedAt,
-    })),
+    episodes: published.map(publicEpisode),
+  };
+}
+
+// A placeholder panel image for mock mode (Task 182 decision E1): a simple SVG as a data: URL,
+// so the Reader view has pictures without real rendered images (Tasks 9.3 and 10.1) or any
+// network request. Each panel has its own soft colour and says which panel it is.
+function panelImage(episode, panel, panelCount) {
+  const hue = (panel * 47) % 360;
+  const label = `Episode ${episode.number} · Panel ${panel} of ${panelCount}`;
+  const svg =
+    '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="1000" viewBox="0 0 800 1000">' +
+    `<rect width="800" height="1000" fill="hsl(${hue}, 55%, 88%)"/>` +
+    '<rect x="24" y="24" width="752" height="952" fill="none" stroke="#1b2230" stroke-width="6"/>' +
+    '<text x="400" y="510" text-anchor="middle" font-family="sans-serif" font-size="44" ' +
+    `fill="#1b2230">${label}</text></svg>`;
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+}
+
+// GET /api/read/episodes/:episodeId (docs/api.md "Public reading", Tasks 10.7 and 10.11): one
+// published episode for the Reader view. Public, like getReadSeries above.
+//   - images: the episode's panel images, in panel order. Episodes without a panelCount (the
+//     seed episodes) get 3 panels.
+//   - previousEpisodeId and nextEpisodeId: the nearest published episode before and after it
+//     in the same series, by number; unpublished episodes and drafts are skipped. null at
+//     either end.
+//   - A draft, an unpublished or a missing episode gives 404 NOT_FOUND; a badly formatted id
+//     gives 400 VALIDATION_ERROR.
+export async function getReadEpisode(episodeId) {
+  throwIfProblems([checkId('episodeId', episodeId)]);
+
+  const record = [...DEMO_EPISODES, ...episodeList].find((item) => item.id === episodeId);
+  if (!record || record.status !== 'published') throw notFound('Episode');
+
+  const siblings = publishedEpisodesOf(record.series);
+  const index = siblings.findIndex((episode) => episode.id === record.id);
+  const panelCount = record.panelCount ?? 3;
+
+  return {
+    episode: { ...publicEpisode(record), series: record.series },
+    images: Array.from({ length: panelCount }, (_, panel) =>
+      panelImage(record, panel + 1, panelCount),
+    ),
+    previousEpisodeId: siblings[index - 1]?.id ?? null,
+    nextEpisodeId: siblings[index + 1]?.id ?? null,
   };
 }

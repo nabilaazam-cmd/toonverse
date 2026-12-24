@@ -16,11 +16,12 @@ vi.mock('./client.js', () => ({
 vi.mock('../mocks/seriesMocks.js', () => ({
   getDiscoverSeries: vi.fn(),
   getReadSeries: vi.fn(),
+  getReadEpisode: vi.fn(),
 }));
 
 const { request } = await import('./client.js');
 const mocks = await import('../mocks/seriesMocks.js');
-const { getDiscoverSeries, getReadSeries } = await import('./read.js');
+const { getDiscoverSeries, getReadSeries, getReadEpisode } = await import('./read.js');
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -134,6 +135,46 @@ describe('Series reader API in mock mode', () => {
 
     await expect(getReadSeries('6730f2c4d5e6f7a8b9c0d1e3')).resolves.toBe(answer);
     expect(mocks.getReadSeries).toHaveBeenCalledWith('6730f2c4d5e6f7a8b9c0d1e3');
+    expect(request).not.toHaveBeenCalled();
+  });
+});
+
+describe('Reader view API with the real server', () => {
+  it('gets the public episode and returns the answer unchanged', async () => {
+    const answer = { episode: { id: '6730f6c0d1e2f3a4b5c6d7e8' }, images: [] };
+    request.mockResolvedValue(answer);
+
+    await expect(getReadEpisode('6730f6c0d1e2f3a4b5c6d7e8')).resolves.toBe(answer);
+    expect(request).toHaveBeenCalledWith('GET', '/api/read/episodes/6730f6c0d1e2f3a4b5c6d7e8');
+  });
+
+  it('encodes the id in the address', async () => {
+    request.mockResolvedValue({ episode: {}, images: [] });
+
+    await getReadEpisode('a/b?c');
+
+    expect(request).toHaveBeenCalledWith('GET', '/api/read/episodes/a%2Fb%3Fc');
+  });
+
+  it('passes request errors through unchanged', async () => {
+    const error = new Error('Episode not found.');
+    request.mockRejectedValue(error);
+
+    await expect(getReadEpisode('6730f6c0d1e2f3a4b5c6d7e8')).rejects.toBe(error);
+  });
+});
+
+describe('Reader view API in mock mode', () => {
+  beforeEach(() => {
+    mode.mocks = true;
+  });
+
+  it('uses the mock function and never calls the server', async () => {
+    const answer = { episode: { id: '6730f6c0d1e2f3a4b5c6d7e8' }, images: [] };
+    mocks.getReadEpisode.mockResolvedValue(answer);
+
+    await expect(getReadEpisode('6730f6c0d1e2f3a4b5c6d7e8')).resolves.toBe(answer);
+    expect(mocks.getReadEpisode).toHaveBeenCalledWith('6730f6c0d1e2f3a4b5c6d7e8');
     expect(request).not.toHaveBeenCalled();
   });
 });

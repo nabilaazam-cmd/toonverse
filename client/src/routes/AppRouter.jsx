@@ -3,6 +3,7 @@ import { RouterProvider } from 'react-router/dom';
 import AppLayout from '../components/layout/AppLayout.jsx';
 import DiscoverPage from '../features/discover/DiscoverPage.jsx';
 import SeriesReaderPage from '../features/reader/SeriesReaderPage.jsx';
+import ReaderView from '../features/reader/ReaderView.jsx';
 import CanvasSpike from '../features/canvas/spike/CanvasSpike.jsx';
 import RegisterPage from '../features/auth/RegisterPage.jsx';
 import LoginPage from '../features/auth/LoginPage.jsx';
@@ -38,6 +39,8 @@ const router = createBrowserRouter([
       { path: '/', element: <DiscoverPage /> },
       // The series reader (Task 10.10) is public: guests can read published series.
       { path: '/read/series/:seriesId', element: <SeriesReaderPage /> },
+      // The Reader view (Task 10.11) is public too: guests can read published episodes.
+      { path: '/read/episodes/:episodeId', element: <ReaderView /> },
       { path: '/register', element: <RegisterPage /> },
       { path: '/login', element: <LoginPage /> },
       // Temporary developer page for the task 6.1 drawing spike; removed when the real editor exists.

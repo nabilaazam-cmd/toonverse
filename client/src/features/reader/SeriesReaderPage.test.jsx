@@ -102,10 +102,15 @@ describe('SeriesReaderPage series details', () => {
     ]);
   });
 
-  it('shows the episode rows as plain text, not links (episode reader is Task 10.11)', async () => {
+  it('links each episode row to its Reader view (Task 10.11)', async () => {
     await renderLoaded();
 
-    expect(within(screen.getByRole('list')).queryByRole('link')).toBeNull();
+    const links = within(screen.getByRole('list')).getAllByRole('link');
+    expect(links.map((link) => link.getAttribute('href'))).toEqual([
+      '/read/episodes/e1',
+      '/read/episodes/e2',
+      '/read/episodes/e4',
+    ]);
   });
 
   it('labels an episode without a title as untitled', async () => {
