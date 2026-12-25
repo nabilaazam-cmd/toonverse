@@ -73,8 +73,8 @@ describe('CanvasEditor', () => {
     expect(content).toBeTruthy();
     expect(content.style.width).toBe('800px');
     expect(content.style.height).toBe('600px');
-    // Empty: no layers are drawn yet (Task 6.8 draws them), so Konva has no layer canvases.
-    expect(content.querySelectorAll('canvas')).toHaveLength(0);
+    // Empty: the new panel's one empty layer is drawn (Task 6.8), so Konva has one layer canvas.
+    expect(content.querySelectorAll('canvas')).toHaveLength(1);
   });
 
   it('follows a new scene size from its parent', () => {
