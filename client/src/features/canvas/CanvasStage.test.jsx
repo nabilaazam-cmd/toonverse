@@ -7,6 +7,7 @@ import CanvasStage from './CanvasStage.jsx';
 // a Line. jsdom cannot paint pixels, so these tests check the Konva layers and lines that are
 // built, not the picture itself.
 // Task 6.9: drawing with the brush, using simulated pointer events on Konva's drawing area.
+// Task 6.11: the eraser, which draws through the same pointer events.
 
 // jsdom has no 2D canvas drawing, and Konva needs a canvas context. For these tests only, every
 // canvas gets a stand-in context that accepts any setting and does nothing when drawn on.
@@ -479,7 +480,7 @@ describe('CanvasStage drawing', () => {
     ['a hidden layer', { scene: makeScene([makeLayer('layer-a', { visible: false })]) }],
     ['a layer that is not in the scene', { activeLayerId: 'missing' }],
     ['no active layer', { activeLayerId: null }],
-    ['the eraser tool', { tool: 'eraser' }],
+    ['a tool that does not draw', { tool: 'hand' }],
   ])('ignores drawing with %s', (_, props) => {
     const { onStrokeEnd, pointer } = renderDrawing(props);
 
@@ -550,5 +551,106 @@ describe('CanvasStage drawing', () => {
     expect(container.querySelector('[data-testid="canvas-stage"]').classList).toContain(
       'touch-none',
     );
+  });
+});
+
+describe('CanvasStage erasing', () => {
+  it('shows the eraser stroke while erasing, on the active layer only, and reports it once', () => {
+    const scene = makeScene([
+      makeLayer('layer-1', { shapes: [makeStroke('s1')] }),
+      makeLayer('layer-2', { shapes: [makeStroke('s2')] }),
+    ]);
+    const { onStrokeEnd, pointer } = renderDrawing({
+      scene,
+      activeLayerId: 'layer-2',
+      tool: 'eraser',
+    });
+
+    pointer('pointerDown', 10, 10);
+    pointer('pointerMove', 20, 20);
+
+    const [layer1, layer2] = renderedStage().getLayers();
+    expect(lineIds(layer1)).toEqual(['s1']);
+    expect(layer2.getChildren()).toHaveLength(2);
+    const preview = layer2.getChildren()[1];
+    expect(preview.globalCompositeOperation()).toBe('destination-out');
+    expect(preview.strokeWidth()).toBe(BRUSH.size);
+    expect(preview.opacity()).toBe(BRUSH.opacity);
+    expect(onStrokeEnd).not.toHaveBeenCalled();
+
+    pointer('pointerUp', 20, 20);
+    pointer('pointerLeave', 20, 20);
+    expect(onStrokeEnd.mock.calls).toEqual([
+      [
+        'layer-2',
+        {
+          type: 'stroke',
+          id: expect.any(String),
+          tool: 'eraser',
+          ...BRUSH,
+          points: [10, 10, 20, 20],
+        },
+      ],
+    ]);
+  });
+
+  it('erases a dot with a tap', () => {
+    const { onStrokeEnd, pointer } = renderDrawing({ tool: 'eraser' });
+
+    pointer('pointerDown', 10, 10);
+    pointer('pointerUp', 10, 10);
+
+    expect(onStrokeEnd.mock.calls[0][1]).toMatchObject({
+      tool: 'eraser',
+      points: [10, 10, 10, 10],
+    });
+  });
+
+  it.each(['pointerLeave', 'pointerCancel'])('finishes the eraser stroke on %s', (type) => {
+    const { onStrokeEnd, pointer } = renderDrawing({ tool: 'eraser' });
+
+    pointer('pointerDown', 10, 10);
+    pointer('pointerMove', 20, 20);
+    pointer(type, 90, 90);
+
+    expect(onStrokeEnd).toHaveBeenCalledTimes(1);
+    expect(onStrokeEnd.mock.calls[0][1]).toMatchObject({
+      tool: 'eraser',
+      points: [10, 10, 20, 20],
+    });
+  });
+
+  it.each([
+    ['locked', { locked: true }],
+    ['hidden', { visible: false }],
+  ])('does not erase on a %s layer, even when it changes during the stroke', (_, change) => {
+    const blocked = makeScene([makeLayer('layer-a', change)]);
+    const first = renderDrawing({ tool: 'eraser', scene: blocked });
+    first.pointer('pointerDown', 10, 10);
+    first.pointer('pointerUp', 10, 10);
+    expect(first.onStrokeEnd).not.toHaveBeenCalled();
+
+    const second = renderDrawing({ tool: 'eraser' });
+    second.pointer('pointerDown', 10, 10);
+    second.update({ scene: blocked });
+    second.pointer('pointerUp', 10, 10);
+    expect(second.onStrokeEnd).not.toHaveBeenCalled();
+    expect(drawnLines()).toHaveLength(0);
+  });
+
+  it.each([
+    ['eraser', 'brush'],
+    ['brush', 'eraser'],
+  ])('keeps the %s for the whole stroke when the tool changes to the %s', (tool, nextTool) => {
+    const { onStrokeEnd, pointer, update } = renderDrawing({ tool });
+
+    pointer('pointerDown', 10, 10);
+    update({ tool: nextTool });
+    pointer('pointerMove', 20, 20);
+    pointer('pointerUp', 20, 20);
+    pointer('pointerDown', 30, 30);
+    pointer('pointerUp', 30, 30);
+
+    expect(onStrokeEnd.mock.calls.map(([, stroke]) => stroke.tool)).toEqual([tool, nextTool]);
   });
 });
