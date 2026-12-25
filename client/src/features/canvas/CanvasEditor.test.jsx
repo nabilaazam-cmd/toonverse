@@ -7,6 +7,7 @@ import { createEmptyScene, PANEL_WIDTH, SCENE_FORMAT_VERSION } from './utils/sce
 // Task 6.4: the canvas editor's skeleton. The editor takes scene and onChange, and shows an
 // empty React-Konva stage the size of the scene.
 // Task 6.9: the editor connects the brush to the useCanvasEditor hook.
+// Task 6.10: the toolbar's brush settings apply to the next stroke.
 
 // The real hook, wrapped so the tests can reach what it returned to the editor: the undo and redo
 // buttons come in Task 6.15.
@@ -122,16 +123,16 @@ describe('CanvasEditor', () => {
   });
 });
 
-describe('CanvasEditor drawing', () => {
-  // Draws one stroke through the given points, [[x, y], ...], with the main button.
-  function drawStroke(container, points) {
-    const target = container.querySelector('.konvajs-content');
-    const at = ([x, y]) => ({ clientX: x, clientY: y, pointerId: 1, button: 0 });
-    fireEvent.pointerDown(target, at(points[0]));
-    points.slice(1).forEach((point) => fireEvent.pointerMove(target, at(point)));
-    fireEvent.pointerUp(target, at(points.at(-1)));
-  }
+// Draws one stroke through the given points, [[x, y], ...], with the main button.
+function drawStroke(container, points) {
+  const target = container.querySelector('.konvajs-content');
+  const at = ([x, y]) => ({ clientX: x, clientY: y, pointerId: 1, button: 0 });
+  fireEvent.pointerDown(target, at(points[0]));
+  points.slice(1).forEach((point) => fireEvent.pointerMove(target, at(point)));
+  fireEvent.pointerUp(target, at(points.at(-1)));
+}
 
+describe('CanvasEditor drawing', () => {
   it('makes one stroke exactly one undo step, and redo brings it back', () => {
     const { container } = render(<CanvasEditor scene={createEmptyScene()} onChange={vi.fn()} />);
 
@@ -193,5 +194,74 @@ describe('CanvasEditor drawing', () => {
     act(() => currentEditor().setActiveLayerId(scene.layers[0].id));
     drawStroke(container, [[20, 20]]);
     expect(shapeCounts()).toEqual([1, 1]);
+  });
+});
+
+describe('CanvasEditor toolbar', () => {
+  const sizeSlider = () => screen.getByRole('slider', { name: 'Size' });
+  const opacitySlider = () => screen.getByRole('slider', { name: 'Opacity' });
+
+  it('starts with the brush selected, 4 px and 100%', () => {
+    render(<CanvasEditor scene={createEmptyScene()} onChange={vi.fn()} />);
+
+    expect(screen.getByRole('button', { name: 'Brush' }).getAttribute('aria-pressed')).toBe('true');
+    expect(sizeSlider().getAttribute('aria-valuetext')).toBe('4 px');
+    expect(opacitySlider().getAttribute('aria-valuetext')).toBe('100%');
+  });
+
+  it('uses a changed size and opacity for the next stroke and leaves earlier strokes alone', () => {
+    const { container } = render(<CanvasEditor scene={createEmptyScene()} onChange={vi.fn()} />);
+    drawStroke(container, [
+      [10, 10],
+      [20, 20],
+    ]);
+
+    fireEvent.change(sizeSlider(), { target: { value: '30' } });
+    fireEvent.change(opacitySlider(), { target: { value: '45' } });
+    drawStroke(container, [
+      [30, 30],
+      [40, 40],
+    ]);
+
+    expect(screen.getByText('30 px')).toBeTruthy();
+    expect(screen.getByText('45%')).toBeTruthy();
+    const strokes = currentEditor().scene.layers[0].shapes;
+    expect(strokes.map(({ size, opacity }) => [size, opacity])).toEqual([
+      [4, 1],
+      [30, 0.45],
+    ]);
+  });
+
+  it('does not change the scene, add an undo step or call onChange for a setting', () => {
+    const scene = createEmptyScene();
+    const onChange = vi.fn();
+    render(<CanvasEditor scene={scene} onChange={onChange} />);
+
+    fireEvent.change(sizeSlider(), { target: { value: '30' } });
+    fireEvent.change(opacitySlider(), { target: { value: '45' } });
+
+    expect(onChange).not.toHaveBeenCalled();
+    expect(currentEditor().scene).toBe(scene);
+    expect(currentEditor().canUndo).toBe(false);
+  });
+
+  it('selects the brush again from another tool', () => {
+    render(<CanvasEditor scene={createEmptyScene()} onChange={vi.fn()} />);
+    const brushButton = screen.getByRole('button', { name: 'Brush' });
+
+    act(() => currentEditor().setTool('eraser'));
+    expect(brushButton.getAttribute('aria-pressed')).toBe('false');
+
+    fireEvent.click(brushButton);
+    expect(currentEditor().tool).toBe('brush');
+    expect(brushButton.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('keeps the toolbar outside the part that scrolls with the stage', () => {
+    render(<CanvasEditor scene={createEmptyScene()} onChange={vi.fn()} />);
+
+    const scroller = screen.getByTestId('canvas-stage').closest('.overflow-auto');
+    expect(scroller).toBeTruthy();
+    expect(scroller.contains(screen.getByRole('group', { name: 'Drawing tools' }))).toBe(false);
   });
 });
