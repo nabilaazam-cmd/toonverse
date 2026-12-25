@@ -8,6 +8,7 @@ import { createEmptyScene, PANEL_WIDTH, SCENE_FORMAT_VERSION } from './utils/sce
 // empty React-Konva stage the size of the scene.
 // Task 6.9: the editor connects the brush to the useCanvasEditor hook.
 // Task 6.10: the toolbar's brush settings apply to the next stroke.
+// Task 6.11: the eraser, chosen in the toolbar, erases on the active layer.
 
 // The real hook, wrapped so the tests can reach what it returned to the editor: the undo and redo
 // buttons come in Task 6.15.
@@ -263,5 +264,69 @@ describe('CanvasEditor toolbar', () => {
     const scroller = screen.getByTestId('canvas-stage').closest('.overflow-auto');
     expect(scroller).toBeTruthy();
     expect(scroller.contains(screen.getByRole('group', { name: 'Drawing tools' }))).toBe(false);
+  });
+});
+
+describe('CanvasEditor eraser', () => {
+  const chooseTool = (name) => fireEvent.click(screen.getByRole('button', { name }));
+
+  it('erases on layer 2 and leaves layer 1 untouched, as one undo step', () => {
+    const scene = createEmptyScene();
+    scene.layers.push({ ...createEmptyScene().layers[0], name: 'Layer 2' });
+    const [layer1Id, layer2Id] = scene.layers.map((layer) => layer.id);
+    const onChange = vi.fn();
+    const { container } = render(<CanvasEditor scene={scene} onChange={onChange} />);
+    const line = [
+      [10, 10],
+      [50, 10],
+    ];
+    act(() => currentEditor().setActiveLayerId(layer1Id));
+    drawStroke(container, line);
+    act(() => currentEditor().setActiveLayerId(layer2Id));
+    drawStroke(container, line);
+    const before = currentEditor().scene;
+    onChange.mockClear();
+
+    chooseTool('Eraser');
+    fireEvent.change(screen.getByRole('slider', { name: 'Size' }), { target: { value: '30' } });
+    fireEvent.change(screen.getByRole('slider', { name: 'Opacity' }), { target: { value: '45' } });
+    drawStroke(container, line);
+
+    const erased = currentEditor().scene;
+    expect(onChange.mock.calls).toEqual([[erased]]);
+    // The same objects: layer 1 and the stroke on layer 2 were not changed.
+    expect(erased.layers[0]).toBe(before.layers[0]);
+    expect(erased.layers[1].shapes).toHaveLength(2);
+    expect(erased.layers[1].shapes[0]).toBe(before.layers[1].shapes[0]);
+    expect(erased.layers[1].shapes[1]).toEqual({
+      type: 'stroke',
+      id: expect.any(String),
+      tool: 'eraser',
+      color: DEFAULT_TOOL_SETTINGS.brushColor,
+      size: 30,
+      opacity: 0.45,
+      points: [10, 10, 50, 10],
+    });
+
+    act(() => currentEditor().undo());
+    expect(currentEditor().scene).toBe(before);
+    act(() => currentEditor().redo());
+    expect(currentEditor().scene).toBe(erased);
+  });
+
+  it('draws again after going back to the brush, above the eraser stroke', () => {
+    const { container } = render(<CanvasEditor scene={createEmptyScene()} onChange={vi.fn()} />);
+
+    chooseTool('Eraser');
+    expect(screen.getByRole('button', { name: 'Eraser' }).getAttribute('aria-pressed')).toBe(
+      'true',
+    );
+    // Nothing is there to erase; the stroke is still recorded.
+    drawStroke(container, [[10, 10]]);
+    chooseTool('Brush');
+    drawStroke(container, [[10, 10]]);
+
+    const { shapes } = currentEditor().scene.layers[0];
+    expect(shapes.map((shape) => shape.tool)).toEqual(['eraser', 'brush']);
   });
 });

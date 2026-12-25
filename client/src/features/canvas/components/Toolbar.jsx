@@ -9,10 +9,14 @@ import { MAX_BRUSH_SIZE, MIN_BRUSH_SIZE } from '../useCanvasEditor.js';
 // Opacity is 0 to 1 in the editor and a whole percentage here. The slider starts at 1%, because a
 // stroke at 0% would be invisible.
 //
-// The eraser button (6.11), colour picker (6.12), undo and redo buttons (6.15) and hand tool (6.17)
-// come later. The bar wraps onto more rows when there is little room.
+// The brush and the eraser (6.11) share the size and opacity. The colour picker (6.12), undo and redo
+// buttons (6.15) and hand tool (6.17) come later. The bar wraps onto more rows when there is little
+// room.
 
-const TOOLS = [{ id: 'brush', label: 'Brush' }];
+const TOOLS = [
+  { id: 'brush', label: 'Brush' },
+  { id: 'eraser', label: 'Eraser' },
+];
 
 const MIN_OPACITY_PERCENT = 1;
 const MAX_OPACITY_PERCENT = 100;

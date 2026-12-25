@@ -4,6 +4,7 @@ import Toolbar from './Toolbar.jsx';
 
 // Task 6.10: the toolbar shows the tool and brush settings it is given and reports changes. The
 // connection to the editor is tested in CanvasEditor.test.jsx.
+// Task 6.11: the eraser button.
 
 function renderToolbar(props = {}) {
   const handlers = {
@@ -17,35 +18,41 @@ function renderToolbar(props = {}) {
 }
 
 const brushButton = () => screen.getByRole('button', { name: 'Brush' });
+const eraserButton = () => screen.getByRole('button', { name: 'Eraser' });
 const sizeSlider = () => screen.getByRole('slider', { name: 'Size' });
 const opacitySlider = () => screen.getByRole('slider', { name: 'Opacity' });
 
 describe('Toolbar', () => {
-  it('is a named group with only the brush button and the two sliders', () => {
+  it('is a named group with the brush and eraser buttons and the two sliders', () => {
     renderToolbar();
 
     expect(screen.getByRole('group', { name: 'Drawing tools' })).toBeTruthy();
-    expect(screen.getAllByRole('button')).toEqual([brushButton()]);
+    expect(screen.getAllByRole('button')).toEqual([brushButton(), eraserButton()]);
     expect(screen.getAllByRole('slider')).toEqual([sizeSlider(), opacitySlider()]);
   });
 
-  it('shows the brush as selected only while it is the active tool', () => {
+  it('shows only the active tool as selected, with the same look for both tools', () => {
     const { update } = renderToolbar();
-    expect(brushButton().getAttribute('aria-pressed')).toBe('true');
+    const pressed = () =>
+      [brushButton(), eraserButton()].map((button) => button.getAttribute('aria-pressed'));
     const selectedLook = brushButton().className;
+    const otherLook = eraserButton().className;
+    expect(pressed()).toEqual(['true', 'false']);
+    expect(otherLook).not.toBe(selectedLook);
 
     update({ tool: 'eraser' });
-    expect(brushButton().getAttribute('aria-pressed')).toBe('false');
-    expect(brushButton().className).not.toBe(selectedLook);
+    expect(pressed()).toEqual(['false', 'true']);
+    expect(eraserButton().className).toBe(selectedLook);
+    expect(brushButton().className).toBe(otherLook);
   });
 
-  it('reports the brush when its button is clicked', () => {
-    const { onToolChange } = renderToolbar({ tool: 'eraser' });
+  it('reports the tool whose button is clicked', () => {
+    const { onToolChange } = renderToolbar();
 
+    fireEvent.click(eraserButton());
     fireEvent.click(brushButton());
 
-    expect(onToolChange).toHaveBeenCalledTimes(1);
-    expect(onToolChange).toHaveBeenCalledWith('brush');
+    expect(onToolChange.mock.calls).toEqual([['eraser'], ['brush']]);
   });
 
   it('has sliders from 1 to 100 in whole steps', () => {

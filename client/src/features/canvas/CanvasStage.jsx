@@ -1,10 +1,11 @@
 import { useRef, useState } from 'react';
 import { Layer, Line, Stage } from 'react-konva';
 import { addStrokePoint, finishStroke, startBrushStroke } from './tools/brush.js';
+import { startEraserStroke } from './tools/eraser.js';
 
 // The drawing surface of the canvas editor: a React-Konva stage the size of the scene (800 pixels
-// wide, the panel's height), created by Task 6.4. Task 6.8 draws the scene on it and Task 6.9 adds
-// drawing with the brush.
+// wide, the panel's height), created by Task 6.4. Task 6.8 draws the scene on it, and Tasks 6.9 and
+// 6.11 add drawing with the brush and the eraser.
 //
 // - One Konva Layer per visible scene layer, in scene order (layers[0] at the bottom), with the
 //   layer's opacity. Hidden layers are not drawn; locked layers are drawn normally (locking only
@@ -14,14 +15,19 @@ import { addStrokePoint, finishStroke, startBrushStroke } from './tools/brush.js
 // - Not drawn yet: image shapes (reference images, Task 7.23), bubble and text shapes (Task 7.7),
 //   and strokes whose points are not a valid list. They are skipped without an error.
 //
-// Drawing (Task 6.9):
+// Drawing (Tasks 6.9 and 6.11):
 // - Pointer down starts a draft stroke on the active layer, pointer move adds points, and pointer
 //   up, leave or cancel finishes it with one call to onStrokeEnd(layerId, stroke). The draft lives
 //   only in this component; it is never in the scene or the undo/redo history.
-// - Only the main button (or a pen or finger) draws, one pointer at a time, with the brush tool.
+// - Only the main button (or a pen or finger) draws, one pointer at a time.
+// - The brush and the eraser work the same way; only the start of the stroke differs. A stroke keeps
+//   the tool it started with. Any other tool draws nothing.
 // - A locked, hidden or missing layer ignores input. This is checked again at the end, and the
 //   stroke is dropped if its layer has become locked, hidden or removed.
-// The eraser (6.11), zoom and pan (6.16–6.17) and performance tuning (6.20) come later.
+// Zoom and pan (6.16–6.17) and performance tuning (6.20) come later.
+
+// How each drawing tool starts its stroke.
+const STROKE_STARTERS = { brush: startBrushStroke, eraser: startEraserStroke };
 
 // How far a dot is stretched when it is drawn, in pixels. See linePoints.
 const DOT_NUDGE = 0.01;
@@ -73,7 +79,7 @@ function StrokeLine({ stroke }) {
   );
 }
 
-// brush is { color, size, opacity }, read when a stroke starts.
+// brush is { color, size, opacity }, read when a stroke starts. The eraser uses the same settings.
 export default function CanvasStage({ scene, activeLayerId, tool, brush, onStrokeEnd }) {
   // The stroke being drawn: { pointerId, layerId, stroke }, or null. The state draws it; the ref
   // gives the event handlers the latest value, because several events can arrive before a render.
@@ -87,12 +93,13 @@ export default function CanvasStage({ scene, activeLayerId, tool, brush, onStrok
 
   function handlePointerDown(event) {
     const { button, pointerId } = event.evt;
-    if (draftRef.current || tool !== 'brush' || button !== 0 || !canDrawOn(scene, activeLayerId)) {
+    const startStroke = STROKE_STARTERS[tool];
+    if (draftRef.current || !startStroke || button !== 0 || !canDrawOn(scene, activeLayerId)) {
       return;
     }
     const point = pointerPoint(event);
     if (point) {
-      updateDraft({ pointerId, layerId: activeLayerId, stroke: startBrushStroke(point, brush) });
+      updateDraft({ pointerId, layerId: activeLayerId, stroke: startStroke(point, brush) });
     }
   }
 
