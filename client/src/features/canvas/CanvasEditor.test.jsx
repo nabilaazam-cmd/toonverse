@@ -1,16 +1,39 @@
-import { render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import CanvasEditor from './CanvasEditor.jsx';
+import useCanvasEditor, { DEFAULT_TOOL_SETTINGS } from './useCanvasEditor.js';
 import { createEmptyScene, PANEL_WIDTH, SCENE_FORMAT_VERSION } from './utils/scene.js';
 
 // Task 6.4: the canvas editor's skeleton. The editor takes scene and onChange, and shows an
 // empty React-Konva stage the size of the scene.
+// Task 6.9: the editor connects the brush to the useCanvasEditor hook.
+
+// The real hook, wrapped so the tests can reach what it returned to the editor: the undo and redo
+// buttons come in Task 6.15.
+vi.mock('./useCanvasEditor.js', async (importOriginal) => {
+  const actual = await importOriginal();
+  return { ...actual, default: vi.fn(actual.default) };
+});
+
+function currentEditor() {
+  return useCanvasEditor.mock.results.at(-1).value;
+}
 
 // jsdom has no 2D canvas drawing, and Konva needs a canvas context to build a stage. For these
 // tests only, every canvas gets a stand-in context that accepts any setting and does nothing when
 // drawn on. Drawing itself is checked in the browser, not here.
+// When Konva creates its first shape it fills a small test canvas with rgb(40, 40, 40) and reads
+// it back, to detect browsers that add noise to canvas pixels; the stand-in returns those pixels.
+function fakeImageData(x, y, width = 1, height = 1) {
+  const data = new Uint8ClampedArray(width * height * 4);
+  for (let index = 0; index < data.length; index += 4) {
+    data.set([40, 40, 40, 255], index);
+  }
+  return { data };
+}
+
 function fakeContext() {
-  const values = {};
+  const values = { getImageData: fakeImageData };
   return new Proxy(values, {
     get: (target, key) => (key in target ? target[key] : () => {}),
     set: (target, key, value) => {
@@ -96,5 +119,79 @@ describe('CanvasEditor', () => {
 
     expect(onChange).not.toHaveBeenCalled();
     expect(scene).toEqual(before);
+  });
+});
+
+describe('CanvasEditor drawing', () => {
+  // Draws one stroke through the given points, [[x, y], ...], with the main button.
+  function drawStroke(container, points) {
+    const target = container.querySelector('.konvajs-content');
+    const at = ([x, y]) => ({ clientX: x, clientY: y, pointerId: 1, button: 0 });
+    fireEvent.pointerDown(target, at(points[0]));
+    points.slice(1).forEach((point) => fireEvent.pointerMove(target, at(point)));
+    fireEvent.pointerUp(target, at(points.at(-1)));
+  }
+
+  it('makes one stroke exactly one undo step, and redo brings it back', () => {
+    const { container } = render(<CanvasEditor scene={createEmptyScene()} onChange={vi.fn()} />);
+
+    drawStroke(container, [
+      [10, 10],
+      [20, 20],
+      [30, 30],
+    ]);
+    const drawn = currentEditor().scene;
+    expect(drawn.layers[0].shapes).toHaveLength(1);
+    expect(currentEditor().canUndo).toBe(true);
+
+    act(() => currentEditor().undo());
+    expect(currentEditor().scene.layers[0].shapes).toHaveLength(0);
+    expect(currentEditor().canUndo).toBe(false);
+
+    act(() => currentEditor().redo());
+    expect(currentEditor().scene).toBe(drawn);
+    expect(currentEditor().canRedo).toBe(false);
+  });
+
+  it('calls onChange once per stroke, with the default brush settings, and only at the end', () => {
+    const scene = createEmptyScene();
+    const before = structuredClone(scene);
+    const onChange = vi.fn();
+    const { container } = render(<CanvasEditor scene={scene} onChange={onChange} />);
+    const target = container.querySelector('.konvajs-content');
+
+    fireEvent.pointerDown(target, { clientX: 10, clientY: 10, pointerId: 1, button: 0 });
+    fireEvent.pointerMove(target, { clientX: 20, clientY: 20, pointerId: 1 });
+    expect(onChange).not.toHaveBeenCalled();
+    expect(currentEditor().canUndo).toBe(false);
+    fireEvent.pointerUp(target, { clientX: 20, clientY: 20, pointerId: 1, button: 0 });
+
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange.mock.calls[0][0].layers[0].shapes).toEqual([
+      {
+        type: 'stroke',
+        id: expect.any(String),
+        tool: 'brush',
+        color: DEFAULT_TOOL_SETTINGS.brushColor,
+        size: DEFAULT_TOOL_SETTINGS.brushSize,
+        opacity: DEFAULT_TOOL_SETTINGS.brushOpacity,
+        points: [10, 10, 20, 20],
+      },
+    ]);
+    expect(scene).toEqual(before);
+  });
+
+  it('draws on the active layer: the top one, or the one that was chosen', () => {
+    const scene = createEmptyScene();
+    scene.layers.push({ ...createEmptyScene().layers[0], name: 'Layer 2' });
+    const { container } = render(<CanvasEditor scene={scene} onChange={vi.fn()} />);
+    const shapeCounts = () => currentEditor().scene.layers.map((layer) => layer.shapes.length);
+
+    drawStroke(container, [[10, 10]]);
+    expect(shapeCounts()).toEqual([0, 1]);
+
+    act(() => currentEditor().setActiveLayerId(scene.layers[0].id));
+    drawStroke(container, [[20, 20]]);
+    expect(shapeCounts()).toEqual([1, 1]);
   });
 });

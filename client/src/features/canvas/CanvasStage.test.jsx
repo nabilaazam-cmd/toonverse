@@ -1,11 +1,12 @@
 import Konva from 'konva';
-import { render } from '@testing-library/react';
+import { fireEvent, render } from '@testing-library/react';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import CanvasStage from './CanvasStage.jsx';
 
 // Task 6.8: the stage draws the scene: one Konva layer per visible scene layer, and each stroke as
 // a Line. jsdom cannot paint pixels, so these tests check the Konva layers and lines that are
 // built, not the picture itself.
+// Task 6.9: drawing with the brush, using simulated pointer events on Konva's drawing area.
 
 // jsdom has no 2D canvas drawing, and Konva needs a canvas context. For these tests only, every
 // canvas gets a stand-in context that accepts any setting and does nothing when drawn on.
@@ -299,5 +300,255 @@ describe('CanvasStage', () => {
 
     expect(() => render(<CanvasStage scene={scene} />)).not.toThrow();
     expect(scene).toEqual(before);
+  });
+});
+
+const BRUSH = { color: '#336699', size: 6, opacity: 0.8 };
+
+// Renders a stage that is ready to draw. pointer(type, x, y) sends an event from pointer 1 with
+// the main button unless told otherwise; update(props) renders again with changed props.
+function renderDrawing(props = {}) {
+  const onStrokeEnd = vi.fn();
+  let current = {
+    scene: makeScene([makeLayer('layer-a')]),
+    activeLayerId: 'layer-a',
+    tool: 'brush',
+    brush: BRUSH,
+    onStrokeEnd,
+    ...props,
+  };
+  const { container, rerender } = render(<CanvasStage {...current} />);
+  const target = container.querySelector('.konvajs-content');
+
+  return {
+    onStrokeEnd,
+    pointer(type, x, y, options = {}) {
+      fireEvent[type](target, { clientX: x, clientY: y, pointerId: 1, button: 0, ...options });
+    },
+    update(changes) {
+      current = { ...current, ...changes };
+      rerender(<CanvasStage {...current} />);
+    },
+  };
+}
+
+// Every line on the stage, in drawing order.
+function drawnLines() {
+  return renderedStage().find('Line');
+}
+
+describe('CanvasStage drawing', () => {
+  it('shows the stroke while drawing and reports it once, on pointer up', () => {
+    const { onStrokeEnd, pointer } = renderDrawing();
+
+    pointer('pointerDown', 10, 10);
+    pointer('pointerMove', 20, 25);
+    pointer('pointerMove', 30, 40);
+
+    expect(onStrokeEnd).not.toHaveBeenCalled();
+    const [line] = drawnLines();
+    expect(line.points()).toEqual([10, 10, 20, 25, 30, 40]);
+    expect(line.stroke()).toBe('#336699');
+    expect(line.strokeWidth()).toBe(6);
+    expect(line.opacity()).toBe(0.8);
+    expect(line.globalCompositeOperation()).toBe('source-over');
+    const draftId = line.id();
+
+    pointer('pointerUp', 30, 40);
+
+    expect(onStrokeEnd).toHaveBeenCalledTimes(1);
+    expect(onStrokeEnd).toHaveBeenCalledWith('layer-a', {
+      type: 'stroke',
+      id: draftId,
+      tool: 'brush',
+      ...BRUSH,
+      points: [10, 10, 20, 25, 30, 40],
+    });
+    // The parent did not add the stroke to the scene, so nothing is left on the stage.
+    expect(drawnLines()).toHaveLength(0);
+  });
+
+  it('draws the draft on the active layer, above its other strokes', () => {
+    const scene = makeScene([
+      makeLayer('layer-a', { shapes: [makeStroke('s1')] }),
+      makeLayer('layer-b', { shapes: [makeStroke('s2')] }),
+    ]);
+    const { pointer } = renderDrawing({ scene });
+
+    pointer('pointerDown', 50, 50);
+
+    const [layerA, layerB] = renderedStage().getLayers();
+    expect(lineIds(layerA)).toEqual(['s1', expect.any(String)]);
+    expect(lineIds(layerB)).toEqual(['s2']);
+  });
+
+  it.each(['pointerLeave', 'pointerCancel'])(
+    '%s finishes the stroke with only the points already collected',
+    (type) => {
+      const { onStrokeEnd, pointer } = renderDrawing();
+
+      pointer('pointerDown', 10, 10);
+      pointer('pointerMove', 20, 20);
+      pointer(type, 0, 0);
+
+      expect(onStrokeEnd).toHaveBeenCalledTimes(1);
+      expect(onStrokeEnd.mock.calls[0][1].points).toEqual([10, 10, 20, 20]);
+    },
+  );
+
+  it('ignores further end events and moves after the stroke is finished', () => {
+    const { onStrokeEnd, pointer } = renderDrawing();
+
+    pointer('pointerDown', 10, 10);
+    pointer('pointerUp', 10, 10);
+    pointer('pointerLeave', 10, 10);
+    pointer('pointerCancel', 10, 10);
+    pointer('pointerUp', 10, 10);
+    pointer('pointerMove', 40, 40);
+
+    expect(onStrokeEnd).toHaveBeenCalledTimes(1);
+    expect(drawnLines()).toHaveLength(0);
+  });
+
+  it('starts a new stroke, with a new id, after the last one', () => {
+    const { onStrokeEnd, pointer } = renderDrawing();
+
+    for (const x of [10, 50]) {
+      pointer('pointerDown', x, 10);
+      pointer('pointerUp', x, 10);
+    }
+
+    expect(onStrokeEnd).toHaveBeenCalledTimes(2);
+    const [first, second] = onStrokeEnd.mock.calls.map(([, stroke]) => stroke);
+    expect(first.id).not.toBe(second.id);
+  });
+
+  it('stores a tap as the same point twice and draws it a hair longer, as a dot', () => {
+    const { onStrokeEnd, pointer, update } = renderDrawing();
+
+    pointer('pointerDown', 10, 15);
+    expect(drawnLines()[0].points()).toEqual([10, 15, 10.01, 15]);
+    pointer('pointerUp', 10, 15);
+
+    const [, stroke] = onStrokeEnd.mock.calls[0];
+    expect(stroke.points).toEqual([10, 15, 10, 15]);
+    update({ scene: makeScene([makeLayer('layer-a', { shapes: [stroke] })]) });
+    expect(drawnLines()[0].points()).toEqual([10, 15, 10.01, 15]);
+  });
+
+  it('draws any stroke whose points are all the same as a dot', () => {
+    const shapes = [
+      makeStroke('one', { points: [5, 5] }),
+      makeStroke('three', { points: [5, 5, 5, 5, 5, 5] }),
+      makeStroke('line', { points: [5, 5, 5, 6] }),
+    ];
+    render(<CanvasStage scene={makeScene([makeLayer('layer-a', { shapes })])} />);
+
+    expect(drawnLines().map((line) => line.points())).toEqual([
+      [5, 5, 5.01, 5],
+      [5, 5, 5.01, 5],
+      [5, 5, 5, 6],
+    ]);
+  });
+
+  it('skips repeated points', () => {
+    const { onStrokeEnd, pointer } = renderDrawing();
+
+    pointer('pointerDown', 10, 10);
+    pointer('pointerMove', 10, 10);
+    pointer('pointerMove', 20, 20);
+    pointer('pointerMove', 20, 20);
+    pointer('pointerUp', 20, 20);
+
+    expect(onStrokeEnd.mock.calls[0][1].points).toEqual([10, 10, 20, 20]);
+  });
+
+  it('takes the stage’s own zoom and position into account', () => {
+    const { onStrokeEnd, pointer } = renderDrawing();
+    renderedStage().scale({ x: 2, y: 2 });
+    renderedStage().position({ x: 100, y: 50 });
+
+    pointer('pointerDown', 120, 90);
+    pointer('pointerUp', 120, 90);
+
+    expect(onStrokeEnd.mock.calls[0][1].points).toEqual([10, 20, 10, 20]);
+  });
+
+  it.each([
+    ['a locked layer', { scene: makeScene([makeLayer('layer-a', { locked: true })]) }],
+    ['a hidden layer', { scene: makeScene([makeLayer('layer-a', { visible: false })]) }],
+    ['a layer that is not in the scene', { activeLayerId: 'missing' }],
+    ['no active layer', { activeLayerId: null }],
+    ['the eraser tool', { tool: 'eraser' }],
+  ])('ignores drawing with %s', (_, props) => {
+    const { onStrokeEnd, pointer } = renderDrawing(props);
+
+    pointer('pointerDown', 10, 10);
+    pointer('pointerMove', 20, 20);
+    expect(drawnLines()).toHaveLength(0);
+    pointer('pointerUp', 20, 20);
+
+    expect(onStrokeEnd).not.toHaveBeenCalled();
+  });
+
+  it.each([1, 2])('ignores mouse button %i', (button) => {
+    const { onStrokeEnd, pointer } = renderDrawing();
+
+    pointer('pointerDown', 10, 10, { button });
+    pointer('pointerMove', 20, 20);
+    pointer('pointerUp', 20, 20, { button });
+
+    expect(onStrokeEnd).not.toHaveBeenCalled();
+  });
+
+  it('ignores a second pointer while drawing', () => {
+    const { onStrokeEnd, pointer } = renderDrawing();
+    const second = { pointerId: 2 };
+
+    pointer('pointerDown', 10, 10);
+    pointer('pointerDown', 90, 90, second);
+    pointer('pointerMove', 95, 95, second);
+    pointer('pointerUp', 95, 95, second);
+    expect(onStrokeEnd).not.toHaveBeenCalled();
+    pointer('pointerMove', 20, 20);
+    pointer('pointerUp', 20, 20);
+
+    expect(onStrokeEnd).toHaveBeenCalledTimes(1);
+    expect(onStrokeEnd.mock.calls[0][1].points).toEqual([10, 10, 20, 20]);
+  });
+
+  it.each([
+    ['locked', [makeLayer('layer-a', { locked: true }), makeLayer('layer-b')]],
+    ['hidden', [makeLayer('layer-a', { visible: false }), makeLayer('layer-b')]],
+    ['removed', [makeLayer('layer-b')]],
+  ])('drops the stroke when its layer is %s before it ends', (_, layers) => {
+    const { onStrokeEnd, pointer, update } = renderDrawing();
+
+    pointer('pointerDown', 10, 10);
+    update({ scene: makeScene(layers), activeLayerId: 'layer-b' });
+    pointer('pointerUp', 10, 10);
+
+    expect(onStrokeEnd).not.toHaveBeenCalled();
+    expect(drawnLines()).toHaveLength(0);
+  });
+
+  it('keeps the layer and settings the stroke started with', () => {
+    const scene = makeScene([makeLayer('layer-a'), makeLayer('layer-b')]);
+    const { onStrokeEnd, pointer, update } = renderDrawing({ scene });
+
+    pointer('pointerDown', 10, 10);
+    update({ activeLayerId: 'layer-b', brush: { color: '#ff0000', size: 50, opacity: 0.1 } });
+    pointer('pointerMove', 20, 20);
+    pointer('pointerUp', 20, 20);
+
+    expect(onStrokeEnd).toHaveBeenCalledWith('layer-a', expect.objectContaining(BRUSH));
+  });
+
+  it('stops the page from scrolling while drawing with a finger', () => {
+    const { container } = render(<CanvasStage scene={makeScene([makeLayer('layer-a')])} />);
+
+    expect(container.querySelector('[data-testid="canvas-stage"]').classList).toContain(
+      'touch-none',
+    );
   });
 });
