@@ -1,5 +1,6 @@
 import { useId } from 'react';
 import { MAX_BRUSH_SIZE, MIN_BRUSH_SIZE } from '../useCanvasEditor.js';
+import ColorPicker from './ColorPicker.jsx';
 
 // The canvas editor's toolbar (Task 6.10): the tool buttons and the brush settings.
 //
@@ -9,9 +10,9 @@ import { MAX_BRUSH_SIZE, MIN_BRUSH_SIZE } from '../useCanvasEditor.js';
 // Opacity is 0 to 1 in the editor and a whole percentage here. The slider starts at 1%, because a
 // stroke at 0% would be invisible.
 //
-// The brush and the eraser (6.11) share the size and opacity. The colour picker (6.12), undo and redo
-// buttons (6.15) and hand tool (6.17) come later. The bar wraps onto more rows when there is little
-// room.
+// The brush and the eraser (6.11) share the size and opacity. The colour picker (6.12) is for the
+// brush; choosing a colour does not change the tool. The undo and redo buttons (6.15) and hand tool
+// (6.17) come later. The bar wraps onto more rows when there is little room.
 
 const TOOLS = [
   { id: 'brush', label: 'Brush' },
@@ -63,6 +64,9 @@ export default function Toolbar({
   onBrushSizeChange,
   brushOpacity,
   onBrushOpacityChange,
+  brushColor,
+  onBrushColorChange,
+  recentColors,
 }) {
   const opacityPercent = Math.round(brushOpacity * 100);
 
@@ -98,6 +102,11 @@ export default function Toolbar({
         min={MIN_OPACITY_PERCENT}
         max={MAX_OPACITY_PERCENT}
         onChange={(percent) => onBrushOpacityChange(percent / 100)}
+      />
+      <ColorPicker
+        color={brushColor}
+        onColorChange={onBrushColorChange}
+        recentColors={recentColors}
       />
     </div>
   );

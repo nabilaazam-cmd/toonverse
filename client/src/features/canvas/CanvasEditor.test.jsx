@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import CanvasEditor from './CanvasEditor.jsx';
 import useCanvasEditor, { DEFAULT_TOOL_SETTINGS } from './useCanvasEditor.js';
@@ -9,6 +9,7 @@ import { createEmptyScene, PANEL_WIDTH, SCENE_FORMAT_VERSION } from './utils/sce
 // Task 6.9: the editor connects the brush to the useCanvasEditor hook.
 // Task 6.10: the toolbar's brush settings apply to the next stroke.
 // Task 6.11: the eraser, chosen in the toolbar, erases on the active layer.
+// Task 6.12: the chosen colour applies to the next stroke, and used colours become recent colours.
 
 // The real hook, wrapped so the tests can reach what it returned to the editor: the undo and redo
 // buttons come in Task 6.15.
@@ -328,5 +329,120 @@ describe('CanvasEditor eraser', () => {
 
     const { shapes } = currentEditor().scene.layers[0];
     expect(shapes.map((shape) => shape.tool)).toEqual(['eraser', 'brush']);
+  });
+});
+
+describe('CanvasEditor colours', () => {
+  const colorInput = () => screen.getByLabelText('Colour');
+  const chooseColor = (value) => fireEvent.input(colorInput(), { target: { value } });
+  const click = (name) => fireEvent.click(screen.getByRole('button', { name }));
+  const recentLabels = () =>
+    within(screen.getByRole('group', { name: 'Recent colours' }))
+      .queryAllByRole('button')
+      .map((swatch) => swatch.getAttribute('aria-label'));
+  const strokeColors = () => currentEditor().scene.layers[0].shapes.map(({ color }) => color);
+
+  it('uses a chosen colour for the next stroke and leaves earlier strokes alone', () => {
+    const { container } = render(<CanvasEditor scene={createEmptyScene()} onChange={vi.fn()} />);
+    drawStroke(container, [[10, 10]]);
+    const [first] = currentEditor().scene.layers[0].shapes;
+
+    click('Red');
+    drawStroke(container, [[20, 20]]);
+    chooseColor('#12ab34');
+    drawStroke(container, [[30, 30]]);
+    click('Recent Red');
+    drawStroke(container, [[40, 40]]);
+
+    expect(strokeColors()).toEqual(['#111111', '#e53935', '#12ab34', '#e53935']);
+    expect(currentEditor().scene.layers[0].shapes[0]).toBe(first);
+  });
+
+  it('keeps the colour of a stroke that is being drawn when another one is chosen', () => {
+    const { container } = render(<CanvasEditor scene={createEmptyScene()} onChange={vi.fn()} />);
+    const target = container.querySelector('.konvajs-content');
+
+    fireEvent.pointerDown(target, { clientX: 10, clientY: 10, pointerId: 1, button: 0 });
+    click('Red');
+    fireEvent.pointerMove(target, { clientX: 20, clientY: 20, pointerId: 1 });
+    fireEvent.pointerUp(target, { clientX: 20, clientY: 20, pointerId: 1, button: 0 });
+
+    expect(strokeColors()).toEqual(['#111111']);
+    expect(recentLabels()).toEqual(['Recent Black']);
+    expect(currentEditor().brushColor).toBe('#e53935');
+  });
+
+  it('does not change the scene, add an undo step or call onChange for a colour', () => {
+    const scene = createEmptyScene();
+    const onChange = vi.fn();
+    render(<CanvasEditor scene={scene} onChange={onChange} />);
+
+    click('Red');
+    chooseColor('#12ab34');
+
+    expect(currentEditor().brushColor).toBe('#12ab34');
+    expect(onChange).not.toHaveBeenCalled();
+    expect(currentEditor().scene).toBe(scene);
+    expect(currentEditor().canUndo).toBe(false);
+  });
+
+  it('adds a recent colour only when a brush stroke in it is finished', () => {
+    const { container } = render(<CanvasEditor scene={createEmptyScene()} onChange={vi.fn()} />);
+    const target = container.querySelector('.konvajs-content');
+
+    click('Red');
+    chooseColor('#12ab34');
+    expect(recentLabels()).toEqual([]);
+    fireEvent.pointerDown(target, { clientX: 10, clientY: 10, pointerId: 1, button: 0 });
+    fireEvent.pointerMove(target, { clientX: 20, clientY: 20, pointerId: 1 });
+    expect(recentLabels()).toEqual([]);
+    fireEvent.pointerUp(target, { clientX: 20, clientY: 20, pointerId: 1, button: 0 });
+
+    expect(recentLabels()).toEqual(['Recent #12ab34']);
+  });
+
+  it('does not count a stroke that a locked layer ignores', () => {
+    const scene = createEmptyScene();
+    scene.layers[0].locked = true;
+    const { container } = render(<CanvasEditor scene={scene} onChange={vi.fn()} />);
+
+    drawStroke(container, [[10, 10]]);
+
+    expect(recentLabels()).toEqual([]);
+  });
+
+  it('keeps the eraser selected when a colour is chosen, and does not count eraser strokes', () => {
+    const { container } = render(<CanvasEditor scene={createEmptyScene()} onChange={vi.fn()} />);
+
+    click('Eraser');
+    click('Red');
+    drawStroke(container, [[10, 10]]);
+    expect(currentEditor().tool).toBe('eraser');
+    expect(recentLabels()).toEqual([]);
+
+    click('Brush');
+    drawStroke(container, [[10, 10]]);
+    expect(strokeColors()).toEqual(['#e53935', '#e53935']);
+    expect(recentLabels()).toEqual(['Recent Red']);
+  });
+
+  it('shows the 8 newest colours once each, and undo and redo leave them alone', () => {
+    const { container } = render(<CanvasEditor scene={createEmptyScene()} onChange={vi.fn()} />);
+    const colors = Array.from({ length: 9 }, (_, index) => `#00000${index + 1}`);
+    colors.forEach((color) => {
+      chooseColor(color);
+      drawStroke(container, [[10, 10]]);
+    });
+    const newestFirst = colors.slice(1).reverse();
+    expect(recentLabels()).toEqual(newestFirst.map((color) => `Recent ${color}`));
+
+    click('Recent #000005');
+    drawStroke(container, [[10, 10]]);
+    const afterReuse = ['#000005', ...newestFirst.filter((color) => color !== '#000005')];
+    expect(recentLabels()).toEqual(afterReuse.map((color) => `Recent ${color}`));
+
+    act(() => currentEditor().undo());
+    act(() => currentEditor().redo());
+    expect(recentLabels()).toEqual(afterReuse.map((color) => `Recent ${color}`));
   });
 });
