@@ -6,6 +6,7 @@ import Toolbar from './Toolbar.jsx';
 // connection to the editor is tested in CanvasEditor.test.jsx.
 // Task 6.11: the eraser button.
 // Task 6.12: the colour picker, whose own tests are in ColorPicker.test.jsx.
+// Task 6.15: the undo and redo buttons.
 
 function renderToolbar(props = {}) {
   const handlers = {
@@ -13,6 +14,8 @@ function renderToolbar(props = {}) {
     onBrushSizeChange: vi.fn(),
     onBrushOpacityChange: vi.fn(),
     onBrushColorChange: vi.fn(),
+    onUndo: vi.fn(),
+    onRedo: vi.fn(),
   };
   const all = {
     tool: 'brush',
@@ -20,6 +23,8 @@ function renderToolbar(props = {}) {
     brushOpacity: 1,
     brushColor: '#111111',
     recentColors: [],
+    canUndo: false,
+    canRedo: false,
     ...handlers,
     ...props,
   };
@@ -29,11 +34,13 @@ function renderToolbar(props = {}) {
 
 const brushButton = () => screen.getByRole('button', { name: 'Brush' });
 const eraserButton = () => screen.getByRole('button', { name: 'Eraser' });
+const undoButton = () => screen.getByRole('button', { name: 'Undo' });
+const redoButton = () => screen.getByRole('button', { name: 'Redo' });
 const sizeSlider = () => screen.getByRole('slider', { name: 'Size' });
 const opacitySlider = () => screen.getByRole('slider', { name: 'Opacity' });
 
 describe('Toolbar', () => {
-  it('is a named group with the tool buttons, the two sliders and then the colours', () => {
+  it('is a named group with the tool buttons, the two sliders, the colours and then undo and redo', () => {
     renderToolbar();
 
     expect(screen.getByRole('group', { name: 'Drawing tools' })).toBeTruthy();
@@ -42,6 +49,8 @@ describe('Toolbar', () => {
       brushButton(),
       eraserButton(),
       ...presets.getAllByRole('button'),
+      undoButton(),
+      redoButton(),
     ]);
     expect(screen.getAllByRole('slider')).toEqual([sizeSlider(), opacitySlider()]);
     const colorInput = screen.getByLabelText('Colour');
@@ -141,5 +150,51 @@ describe('Toolbar', () => {
       expect(opacitySlider().value).toBe(String(percent));
       expect(screen.getByText(`${percent}%`)).toBeTruthy();
     }
+  });
+});
+
+describe('Toolbar history', () => {
+  const isUnavailable = (button) => button.getAttribute('aria-disabled') === 'true';
+
+  it('is a named group that says which keys do the same', () => {
+    renderToolbar();
+
+    const group = within(screen.getByRole('group', { name: 'History' }));
+    expect(group.getAllByRole('button')).toEqual([undoButton(), redoButton()]);
+    expect([undoButton().title, redoButton().title]).toEqual(['Undo (Ctrl+Z)', 'Redo (Ctrl+Y)']);
+    expect(undoButton().getAttribute('aria-keyshortcuts')).toBe('Control+Z');
+    expect(redoButton().getAttribute('aria-keyshortcuts')).toBe('Control+Y Control+Shift+Z');
+  });
+
+  it.each([
+    [false, false],
+    [true, false],
+    [false, true],
+    [true, true],
+  ])('with canUndo %s and canRedo %s, only what is possible works', (canUndo, canRedo) => {
+    const { onUndo, onRedo } = renderToolbar({ canUndo, canRedo });
+
+    expect([isUnavailable(undoButton()), isUnavailable(redoButton())]).toEqual([
+      !canUndo,
+      !canRedo,
+    ]);
+    fireEvent.click(undoButton());
+    expect([onUndo.mock.calls.length, onRedo.mock.calls.length]).toEqual([canUndo ? 1 : 0, 0]);
+    fireEvent.click(redoButton());
+    expect([onUndo.mock.calls.length, onRedo.mock.calls.length]).toEqual([
+      canUndo ? 1 : 0,
+      canRedo ? 1 : 0,
+    ]);
+  });
+
+  it('keeps the focus on a button that becomes unavailable', () => {
+    const { update } = renderToolbar({ canUndo: true });
+    undoButton().focus();
+
+    update({ canUndo: false, canRedo: true });
+
+    expect(isUnavailable(undoButton())).toBe(true);
+    expect(undoButton().disabled).toBe(false);
+    expect(document.activeElement).toBe(undoButton());
   });
 });

@@ -13,6 +13,7 @@ import {
 } from './state/sceneReducer.js';
 import { FREE_LIMITS } from '../premium/limits.js';
 import useCanvasEditor from './useCanvasEditor.js';
+import useKeyboardShortcuts from './useKeyboardShortcuts.js';
 import { addRecentColor } from './utils/colors.js';
 
 // The canvas editor (Task 6.4): the drawing area for one panel.
@@ -31,6 +32,8 @@ import { addRecentColor } from './utils/colors.js';
 // in the browser's colour input passes through many colours. The recent colours are kept here only
 // while the editor is open. They are not part of the scene, so undo does not remove them.
 //
+// Undo and redo (6.15) are buttons in the toolbar and keyboard shortcuts. Both use the hook's history.
+//
 // The layers panel is beside the stage on wide screens and below it on narrow ones. Only the stage
 // scrolls when there is too little room for it; the toolbar stays in place and wraps.
 export default function CanvasEditor({ scene, onChange }) {
@@ -38,6 +41,8 @@ export default function CanvasEditor({ scene, onChange }) {
   const [recentColors, setRecentColors] = useState([]);
   // Task 11.6 replaces this with the user's real limit.
   const { maxLayers } = FREE_LIMITS;
+
+  useKeyboardShortcuts({ onUndo: editor.undo, onRedo: editor.redo });
 
   function handleStrokeEnd(layerId, stroke) {
     editor.dispatch(addShape(layerId, stroke));
@@ -86,6 +91,10 @@ export default function CanvasEditor({ scene, onChange }) {
         brushColor={editor.brushColor}
         onBrushColorChange={editor.setBrushColor}
         recentColors={recentColors}
+        canUndo={editor.canUndo}
+        onUndo={editor.undo}
+        canRedo={editor.canRedo}
+        onRedo={editor.redo}
       />
       <div className="flex flex-col gap-3 lg:flex-row lg:items-start">
         <div className="min-w-0 overflow-auto lg:flex-1">

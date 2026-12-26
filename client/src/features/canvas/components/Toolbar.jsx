@@ -11,8 +11,8 @@ import ColorPicker from './ColorPicker.jsx';
 // stroke at 0% would be invisible.
 //
 // The brush and the eraser (6.11) share the size and opacity. The colour picker (6.12) is for the
-// brush; choosing a colour does not change the tool. The undo and redo buttons (6.15) and hand tool
-// (6.17) come later. The bar wraps onto more rows when there is little room.
+// brush; choosing a colour does not change the tool. The undo and redo buttons (6.15) are at the end.
+// The hand tool (6.17) comes later. The bar wraps onto more rows when there is little room.
 
 const TOOLS = [
   { id: 'brush', label: 'Brush' },
@@ -29,6 +29,7 @@ const FOCUS =
 const TOOL_BUTTON = `rounded border px-4 py-2 text-sm font-semibold text-[#33241D] ${FOCUS}`;
 const TOOL_SELECTED = 'border-[#33241D] bg-[#EF6C4A]';
 const TOOL_NOT_SELECTED = 'border-[#EAD8CD] bg-white hover:bg-[#FBE5D8]';
+const HISTORY_UNAVAILABLE = 'cursor-not-allowed border-[#EAD8CD] bg-white opacity-50';
 
 // A labelled slider with its value beside it. Screen readers get the same value, with its unit,
 // from aria-valuetext, so the visible copy is hidden from them.
@@ -57,6 +58,26 @@ function SettingSlider({ label, value, valueText, min, max, onChange }) {
   );
 }
 
+// Undo or redo. The keys themselves are handled in useKeyboardShortcuts.js.
+//
+// With nothing to undo or redo, the button is marked with aria-disabled instead of disabled, like the
+// buttons of the layers panel: a browser takes focus away from a disabled button, which would happen
+// after every last undo.
+function HistoryButton({ label, shortcut, ariaShortcut, available, onClick }) {
+  return (
+    <button
+      type="button"
+      title={`${label} (${shortcut})`}
+      aria-keyshortcuts={ariaShortcut}
+      aria-disabled={!available || undefined}
+      onClick={available ? onClick : undefined}
+      className={`${TOOL_BUTTON} ${available ? TOOL_NOT_SELECTED : HISTORY_UNAVAILABLE}`}
+    >
+      {label}
+    </button>
+  );
+}
+
 export default function Toolbar({
   tool,
   onToolChange,
@@ -67,6 +88,10 @@ export default function Toolbar({
   brushColor,
   onBrushColorChange,
   recentColors,
+  canUndo,
+  onUndo,
+  canRedo,
+  onRedo,
 }) {
   const opacityPercent = Math.round(brushOpacity * 100);
 
@@ -108,6 +133,22 @@ export default function Toolbar({
         onColorChange={onBrushColorChange}
         recentColors={recentColors}
       />
+      <div role="group" aria-label="History" className="flex gap-2">
+        <HistoryButton
+          label="Undo"
+          shortcut="Ctrl+Z"
+          ariaShortcut="Control+Z"
+          available={canUndo}
+          onClick={onUndo}
+        />
+        <HistoryButton
+          label="Redo"
+          shortcut="Ctrl+Y"
+          ariaShortcut="Control+Y Control+Shift+Z"
+          available={canRedo}
+          onClick={onRedo}
+        />
+      </div>
     </div>
   );
 }
