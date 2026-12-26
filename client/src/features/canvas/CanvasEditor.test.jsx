@@ -10,6 +10,7 @@ import { createEmptyScene, PANEL_WIDTH, SCENE_FORMAT_VERSION } from './utils/sce
 // Task 6.10: the toolbar's brush settings apply to the next stroke.
 // Task 6.11: the eraser, chosen in the toolbar, erases on the active layer.
 // Task 6.12: the chosen colour applies to the next stroke, and used colours become recent colours.
+// Task 6.13: the layers panel changes the layers, one undo step per change.
 
 // The real hook, wrapped so the tests can reach what it returned to the editor: the undo and redo
 // buttons come in Task 6.15.
@@ -444,5 +445,157 @@ describe('CanvasEditor colours', () => {
     act(() => currentEditor().undo());
     act(() => currentEditor().redo());
     expect(recentLabels()).toEqual(afterReuse.map((color) => `Recent ${color}`));
+  });
+});
+
+describe('CanvasEditor layers', () => {
+  const click = (name) => fireEvent.click(screen.getByRole('button', { name }));
+  const layerNames = () => currentEditor().scene.layers.map((layer) => layer.name);
+  const shapeCounts = () => currentEditor().scene.layers.map((layer) => layer.shapes.length);
+  const activeName = () =>
+    currentEditor().scene.layers.find((layer) => layer.id === currentEditor().activeLayerId).name;
+
+  function rename(name) {
+    click('Rename');
+    const field = screen.getByRole('textbox', { name: 'Layer name' });
+    fireEvent.change(field, { target: { value: `${name}!` } });
+    fireEvent.change(field, { target: { value: name } });
+    fireEvent.keyDown(field, { key: 'Enter' });
+  }
+
+  // Layers 1 (bottom), 2 and 3 (top), each with one stroke. Nothing has been chosen or changed yet.
+  function renderThreeLayers() {
+    const scene = createEmptyScene();
+    scene.layers = [1, 2, 3].map((number) => ({
+      ...createEmptyScene().layers[0],
+      name: `Layer ${number}`,
+      shapes: [
+        {
+          type: 'stroke',
+          id: `stroke-${number}`,
+          tool: 'brush',
+          color: '#111111',
+          size: 4,
+          opacity: 1,
+          points: [10, 10, 20, 20],
+        },
+      ],
+    }));
+    const onChange = vi.fn();
+    const { container } = render(<CanvasEditor scene={scene} onChange={onChange} />);
+    return { scene, onChange, container };
+  }
+
+  it.each([
+    ['add', () => click('+ Add layer'), ({ layers }) => layers.length === 4],
+    [
+      'delete',
+      () => {
+        click('Delete');
+        click('Delete layer');
+      },
+      ({ layers }) => layers.length === 2,
+    ],
+    ['rename', () => rename('Sky'), ({ layers }) => layers[2].name === 'Sky'],
+    ['move', () => click('Move down'), ({ layers }) => layers[1].name === 'Layer 3'],
+    ['hide', () => click('Hide Layer 2'), ({ layers }) => layers[1].visible === false],
+    ['lock', () => click('Lock Layer 2'), ({ layers }) => layers[1].locked === true],
+  ])('makes %s exactly one undo step, and redo repeats it', (_name, change, isChanged) => {
+    const { scene, onChange } = renderThreeLayers();
+
+    change();
+    const changed = currentEditor().scene;
+    expect(isChanged(changed)).toBe(true);
+    expect(onChange.mock.calls).toEqual([[changed]]);
+
+    act(() => currentEditor().undo());
+    expect(currentEditor().scene).toBe(scene);
+    expect(currentEditor().canUndo).toBe(false);
+
+    act(() => currentEditor().redo());
+    expect(currentEditor().scene).toBe(changed);
+    expect(currentEditor().canRedo).toBe(false);
+  });
+
+  it('adds no undo step for selecting, a cancelled delete, or an empty or unchanged name', () => {
+    const { scene, onChange } = renderThreeLayers();
+
+    click('Layer 1');
+    click('Delete');
+    click('Cancel');
+    rename('   ');
+    rename('Layer 1');
+
+    expect(onChange).not.toHaveBeenCalled();
+    expect(currentEditor().scene).toBe(scene);
+    expect(currentEditor().canUndo).toBe(false);
+  });
+
+  it('makes a new layer active, on top, even when another one was chosen', () => {
+    const { container } = renderThreeLayers();
+    click('Layer 1');
+
+    click('+ Add layer');
+    expect(layerNames()).toEqual(['Layer 1', 'Layer 2', 'Layer 3', 'Layer 4']);
+    expect(activeName()).toBe('Layer 4');
+
+    drawStroke(container, [[10, 10]]);
+    expect(shapeCounts()).toEqual([1, 1, 1, 1]);
+  });
+
+  it('keeps the active layer active when it moves, and through undo and redo', () => {
+    const { container } = renderThreeLayers();
+    expect(activeName()).toBe('Layer 3');
+
+    click('Move down');
+    expect(layerNames()).toEqual(['Layer 1', 'Layer 3', 'Layer 2']);
+    expect(activeName()).toBe('Layer 3');
+    act(() => currentEditor().undo());
+    expect(activeName()).toBe('Layer 3');
+    act(() => currentEditor().redo());
+    expect(activeName()).toBe('Layer 3');
+
+    drawStroke(container, [[10, 10]]);
+    expect(shapeCounts()).toEqual([1, 2, 1]);
+  });
+
+  it('makes the layer below a deleted one active, or the one above the bottom layer', () => {
+    renderThreeLayers();
+    const deleteActive = () => {
+      click('Delete');
+      click('Delete layer');
+    };
+
+    click('Layer 2');
+    deleteActive();
+    expect(layerNames()).toEqual(['Layer 1', 'Layer 3']);
+    expect(activeName()).toBe('Layer 1');
+
+    deleteActive();
+    expect(layerNames()).toEqual(['Layer 3']);
+    expect(activeName()).toBe('Layer 3');
+  });
+
+  it('keeps a hidden or locked layer active but does not draw on it', () => {
+    const { container } = renderThreeLayers();
+
+    click('Hide Layer 3');
+    drawStroke(container, [[10, 10]]);
+    click('Show Layer 3');
+    click('Lock Layer 3');
+    drawStroke(container, [[10, 10]]);
+    expect(activeName()).toBe('Layer 3');
+    expect(shapeCounts()).toEqual([1, 1, 1]);
+
+    click('Unlock Layer 3');
+    drawStroke(container, [[10, 10]]);
+    expect(shapeCounts()).toEqual([1, 1, 2]);
+  });
+
+  it('keeps the layers panel outside the part that scrolls with the stage', () => {
+    renderThreeLayers();
+
+    const scroller = screen.getByTestId('canvas-stage').closest('.overflow-auto');
+    expect(scroller.contains(screen.getByRole('region', { name: 'Layers' }))).toBe(false);
   });
 });

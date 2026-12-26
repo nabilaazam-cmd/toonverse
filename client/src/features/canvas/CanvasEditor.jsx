@@ -1,7 +1,16 @@
 import { useState } from 'react';
 import CanvasStage from './CanvasStage.jsx';
+import LayersPanel from './components/LayersPanel.jsx';
 import Toolbar from './components/Toolbar.jsx';
-import { addShape } from './state/sceneReducer.js';
+import {
+  addLayer,
+  addShape,
+  moveLayer,
+  removeLayer,
+  renameLayer,
+  setLayerLock,
+  setLayerVisibility,
+} from './state/sceneReducer.js';
 import useCanvasEditor from './useCanvasEditor.js';
 import { addRecentColor } from './utils/colors.js';
 
@@ -13,14 +22,16 @@ import { addRecentColor } from './utils/colors.js';
 // The useCanvasEditor hook (6.7) holds the scene, the undo/redo history, the active layer and the
 // tool settings. The stage reports each finished brush stroke (6.9), which becomes one scene change
 // and so one undo step. The toolbar (6.10) changes the tool and brush settings, which apply to the
-// next stroke. Its colour picker (6.12) also shows the last colours used. The layers panel (6.13) goes
-// in components/ and will use the same hook. Task 6.21 puts the editor in the Draw step.
+// next stroke. Its colour picker (6.12) also shows the last colours used. The layers panel (6.13)
+// changes the layers, one undo step per change, and chooses the active one. Task 6.21 puts the editor
+// in the Draw step.
 //
 // A colour counts as used when a brush stroke in it is finished, not when it is only chosen: dragging
 // in the browser's colour input passes through many colours. The recent colours are kept here only
 // while the editor is open. They are not part of the scene, so undo does not remove them.
 //
-// Only the stage scrolls when it is wider than the page; the toolbar stays in place and wraps.
+// The layers panel is beside the stage on wide screens and below it on narrow ones. Only the stage
+// scrolls when there is too little room for it; the toolbar stays in place and wraps.
 export default function CanvasEditor({ scene, onChange }) {
   const editor = useCanvasEditor({ scene, onChange });
   const [recentColors, setRecentColors] = useState([]);
@@ -30,6 +41,30 @@ export default function CanvasEditor({ scene, onChange }) {
     if (stroke.tool === 'brush') {
       setRecentColors((previous) => addRecentColor(previous, stroke.color));
     }
+  }
+
+  // A new layer goes on top and becomes the active one.
+  function handleAddLayer() {
+    const id = crypto.randomUUID();
+    editor.dispatch(addLayer({ id }));
+    editor.setActiveLayerId(id);
+  }
+
+  // Until a layer is chosen, the active layer is simply the top one, so moving that layer down would
+  // make another layer active. Choosing it first keeps it active.
+  function handleMoveLayer(layerId, direction) {
+    editor.setActiveLayerId(editor.activeLayerId);
+    editor.dispatch(moveLayer(layerId, direction));
+  }
+
+  // The panel deletes the active layer. The one below it becomes active, or the one above it when the
+  // bottom layer is deleted.
+  function handleDeleteLayer(layerId) {
+    const { layers } = editor.scene;
+    const index = layers.findIndex((layer) => layer.id === layerId);
+    const nextActive = layers[index - 1] ?? layers[index + 1];
+    editor.dispatch(removeLayer(layerId));
+    editor.setActiveLayerId(nextActive.id);
   }
 
   return (
@@ -45,13 +80,32 @@ export default function CanvasEditor({ scene, onChange }) {
         onBrushColorChange={editor.setBrushColor}
         recentColors={recentColors}
       />
-      <div className="overflow-auto">
-        <CanvasStage
-          scene={editor.scene}
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-start">
+        <div className="min-w-0 overflow-auto lg:flex-1">
+          <CanvasStage
+            scene={editor.scene}
+            activeLayerId={editor.activeLayerId}
+            tool={editor.tool}
+            brush={{
+              color: editor.brushColor,
+              size: editor.brushSize,
+              opacity: editor.brushOpacity,
+            }}
+            onStrokeEnd={handleStrokeEnd}
+          />
+        </div>
+        <LayersPanel
+          layers={editor.scene.layers}
           activeLayerId={editor.activeLayerId}
-          tool={editor.tool}
-          brush={{ color: editor.brushColor, size: editor.brushSize, opacity: editor.brushOpacity }}
-          onStrokeEnd={handleStrokeEnd}
+          onSelect={editor.setActiveLayerId}
+          onAdd={handleAddLayer}
+          onRename={(layerId, name) => editor.dispatch(renameLayer(layerId, name))}
+          onMove={handleMoveLayer}
+          onVisibilityChange={(layerId, visible) =>
+            editor.dispatch(setLayerVisibility(layerId, visible))
+          }
+          onLockChange={(layerId, locked) => editor.dispatch(setLayerLock(layerId, locked))}
+          onDelete={handleDeleteLayer}
         />
       </div>
     </section>
