@@ -8,6 +8,7 @@ import CanvasStage from './CanvasStage.jsx';
 // built, not the picture itself.
 // Task 6.9: drawing with the brush, using simulated pointer events on Konva's drawing area.
 // Task 6.11: the eraser, which draws through the same pointer events.
+// Task 6.16: the panel's place in the viewing area, the wheel, and drawing at any zoom.
 
 // jsdom has no 2D canvas drawing, and Konva needs a canvas context. For these tests only, every
 // canvas gets a stand-in context that accepts any setting and does nothing when drawn on.
@@ -652,5 +653,126 @@ describe('CanvasStage erasing', () => {
     pointer('pointerUp', 30, 30);
 
     expect(onStrokeEnd.mock.calls.map(([, stroke]) => stroke.tool)).toEqual([tool, nextTool]);
+  });
+});
+
+describe('CanvasStage zoom', () => {
+  const AREA = { width: 1000, height: 500 };
+  const VIEW = { scale: 0.5, x: 300, y: 100 };
+
+  it('fills the viewing area and puts the panel where the view says', () => {
+    const { container } = render(
+      <CanvasStage scene={makeScene([makeLayer('layer-a')])} {...AREA} view={VIEW} />,
+    );
+
+    const stage = renderedStage();
+    expect(stage.size()).toEqual(AREA);
+    expect(stage.position()).toEqual({ x: 300, y: 100 });
+    expect(stage.scale()).toEqual({ x: 0.5, y: 0.5 });
+    // The white panel behind the stage: 800 by 600 at 50%.
+    const { left, top, width, height } = container.querySelector(
+      '[data-testid="canvas-panel"]',
+    ).style;
+    expect([left, top, width, height]).toEqual(['300px', '100px', '400px', '300px']);
+  });
+
+  it('clips every layer to the panel, so nothing outside it is shown', () => {
+    render(
+      <CanvasStage scene={makeScene([makeLayer('a'), makeLayer('b')])} {...AREA} view={VIEW} />,
+    );
+
+    const layers = renderedStage().getLayers();
+    expect(layers).toHaveLength(2);
+    layers.forEach((layer) => {
+      expect(layer.clip()).toEqual({ x: 0, y: 0, width: 800, height: 600 });
+    });
+  });
+
+  it.each([0.25, 0.5, 1, 3, 4])('stores the panel’s own points at a scale of %f', (scale) => {
+    const view = { scale, x: -40, y: 30 };
+    const { onStrokeEnd, pointer } = renderDrawing({ ...AREA, view });
+    const send = (type, x, y) => pointer(type, view.x + x * scale, view.y + y * scale);
+
+    send('pointerDown', 200, 100);
+    send('pointerMove', 240, 60);
+    send('pointerUp', 240, 60);
+
+    const stroke = onStrokeEnd.mock.calls[0][1];
+    [200, 100, 240, 60].forEach((value, index) => {
+      expect(stroke.points[index]).toBeCloseTo(value, 6);
+    });
+    expect(stroke.size).toBe(BRUSH.size);
+  });
+
+  it.each([
+    ['left', 299, 200],
+    ['right', 701, 200],
+    ['top', 500, 99],
+    ['bottom', 500, 401],
+  ])('does not start a stroke outside the panel (%s)', (_, x, y) => {
+    const { onStrokeEnd, pointer } = renderDrawing({ ...AREA, view: VIEW });
+
+    pointer('pointerDown', x, y);
+    pointer('pointerMove', 500, 250);
+    expect(drawnLines()).toHaveLength(0);
+    pointer('pointerUp', 500, 250);
+
+    expect(onStrokeEnd).not.toHaveBeenCalled();
+  });
+
+  it('lets one stroke go over the edge and come back', () => {
+    const { onStrokeEnd, pointer } = renderDrawing({ ...AREA, view: VIEW });
+
+    pointer('pointerDown', 310, 200);
+    pointer('pointerMove', 280, 200);
+    pointer('pointerMove', 320, 200);
+    pointer('pointerUp', 320, 200);
+
+    expect(onStrokeEnd).toHaveBeenCalledTimes(1);
+    expect(onStrokeEnd.mock.calls[0][1].points).toEqual([20, 200, -40, 200, 40, 200]);
+  });
+
+  it('reports the wheel with the pointer’s place, and stops the page from scrolling', () => {
+    const onWheelZoom = vi.fn();
+    const { container } = render(
+      <CanvasStage
+        scene={makeScene([makeLayer('layer-a')])}
+        {...AREA}
+        view={VIEW}
+        onWheelZoom={onWheelZoom}
+      />,
+    );
+
+    const notPrevented = fireEvent.wheel(container.querySelector('.konvajs-content'), {
+      clientX: 420,
+      clientY: 180,
+      deltaY: -100,
+    });
+
+    expect(notPrevented).toBe(false);
+    expect(onWheelZoom).toHaveBeenCalledTimes(1);
+    const [point, wheel] = onWheelZoom.mock.calls[0];
+    expect(point).toMatchObject({ x: 420, y: 180 });
+    expect(wheel.deltaY).toBe(-100);
+  });
+
+  it('does not zoom during a stroke, but still stops the page from scrolling', () => {
+    const onWheelZoom = vi.fn();
+    const { onStrokeEnd, pointer } = renderDrawing({ onWheelZoom });
+    const turn = () =>
+      fireEvent.wheel(document.querySelector('.konvajs-content'), {
+        clientX: 20,
+        clientY: 20,
+        deltaY: 100,
+      });
+
+    pointer('pointerDown', 10, 10);
+    expect(turn()).toBe(false);
+    expect(onWheelZoom).not.toHaveBeenCalled();
+    pointer('pointerUp', 10, 10);
+    expect(onStrokeEnd).toHaveBeenCalledTimes(1);
+
+    turn();
+    expect(onWheelZoom).toHaveBeenCalledTimes(1);
   });
 });

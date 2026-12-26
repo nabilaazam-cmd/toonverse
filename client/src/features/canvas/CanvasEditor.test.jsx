@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import CanvasEditor from './CanvasEditor.jsx';
 import LayersPanel from './components/LayersPanel.jsx';
 import { renameLayer } from './state/sceneReducer.js';
@@ -15,6 +15,7 @@ import { createEmptyScene, PANEL_WIDTH, SCENE_FORMAT_VERSION } from './utils/sce
 // Task 6.13: the layers panel changes the layers, one undo step per change.
 // Task 6.14: no layer can be added at the layer limit.
 // Task 6.15: the undo and redo buttons and keys use the hook's history.
+// Task 6.16: the wheel and the zoom buttons change the view, never the drawing or its history.
 
 // The real hook, wrapped so the tests can reach what it returned to the editor.
 vi.mock('./useCanvasEditor.js', async (importOriginal) => {
@@ -269,12 +270,13 @@ describe('CanvasEditor toolbar', () => {
     expect(brushButton.getAttribute('aria-pressed')).toBe('true');
   });
 
-  it('keeps the toolbar outside the part that scrolls with the stage', () => {
+  it('keeps the toolbar outside the viewing area, which does not scroll', () => {
     render(<CanvasEditor scene={createEmptyScene()} onChange={vi.fn()} />);
 
-    const scroller = screen.getByTestId('canvas-stage').closest('.overflow-auto');
-    expect(scroller).toBeTruthy();
-    expect(scroller.contains(screen.getByRole('group', { name: 'Drawing tools' }))).toBe(false);
+    const viewport = screen.getByTestId('canvas-viewport');
+    expect(viewport.contains(screen.getByTestId('canvas-stage'))).toBe(true);
+    expect(viewport.contains(screen.getByRole('group', { name: 'Drawing tools' }))).toBe(false);
+    expect(screen.getByTestId('canvas-stage').closest('.overflow-auto')).toBeNull();
   });
 });
 
@@ -601,11 +603,11 @@ describe('CanvasEditor layers', () => {
     expect(shapeCounts()).toEqual([1, 1, 2]);
   });
 
-  it('keeps the layers panel outside the part that scrolls with the stage', () => {
+  it('keeps the layers panel outside the viewing area', () => {
     renderThreeLayers();
 
-    const scroller = screen.getByTestId('canvas-stage').closest('.overflow-auto');
-    expect(scroller.contains(screen.getByRole('region', { name: 'Layers' }))).toBe(false);
+    const viewport = screen.getByTestId('canvas-viewport');
+    expect(viewport.contains(screen.getByRole('region', { name: 'Layers' }))).toBe(false);
   });
 });
 
@@ -895,5 +897,98 @@ describe('CanvasEditor undo and redo', () => {
 
     expect([layerNames(), strokeCount()]).toEqual([['Layer 1'], 0]);
     expect(canUse()).toEqual([false, true]);
+  });
+});
+
+describe('CanvasEditor zoom', () => {
+  // The viewing area is 1000 by 632 here, so an 800 by 1200 panel is fitted at 50%, at (300, 16).
+  let layoutSpies;
+  beforeEach(() => {
+    const element = HTMLElement.prototype;
+    layoutSpies = [
+      vi.spyOn(element, 'clientWidth', 'get').mockReturnValue(1000),
+      vi.spyOn(element, 'clientHeight', 'get').mockReturnValue(632),
+      // Konva compares the drawing area's real size with clientWidth; both must be the same here.
+      vi
+        .spyOn(element, 'getBoundingClientRect')
+        .mockReturnValue({ left: 0, top: 0, width: 1000, height: 632 }),
+    ];
+  });
+  afterEach(() => {
+    layoutSpies.forEach((spy) => spy.mockRestore());
+  });
+
+  const press = (name) => fireEvent.click(screen.getByRole('button', { name }));
+  const percentage = () =>
+    within(screen.getByRole('group', { name: 'Zoom' })).getByText(/%$/).textContent;
+
+  function renderEditor(scene = createEmptyScene()) {
+    const onChange = vi.fn();
+    const { container, rerender } = render(<CanvasEditor scene={scene} onChange={onChange} />);
+    return {
+      container,
+      onChange,
+      show: (nextScene) => rerender(<CanvasEditor scene={nextScene} onChange={onChange} />),
+      wheel: (deltaY, x = 500, y = 300) =>
+        fireEvent.wheel(container.querySelector('.konvajs-content'), {
+          clientX: x,
+          clientY: y,
+          deltaY,
+        }),
+    };
+  }
+
+  it('starts with the whole panel, and Fit goes back to it', () => {
+    const { wheel } = renderEditor();
+    expect(percentage()).toBe('50%');
+
+    press('Zoom in');
+    expect(percentage()).toBe('75%');
+    press('Zoom out');
+    expect(percentage()).toBe('50%');
+    wheel(-100);
+    expect(percentage()).toBe('58%');
+    press('Fit');
+
+    expect(percentage()).toBe('50%');
+    expect(screen.getByTestId('canvas-panel').style.left).toBe('300px');
+  });
+
+  it('draws under the pointer after zooming with the wheel at that place', () => {
+    const { container, onChange, wheel } = renderEditor();
+    // At 50% and (300, 16), this is the panel's point (200, 300). It stays there while zooming.
+    wheel(-200, 400, 166);
+    wheel(-200, 400, 166);
+
+    drawStroke(container, [[400, 166]]);
+
+    const [x, y] = onChange.mock.calls[0][0].layers[0].shapes[0].points;
+    expect(x).toBeCloseTo(200, 6);
+    expect(y).toBeCloseTo(300, 6);
+  });
+
+  it('does not change the scene or the history, and undo leaves the zoom alone', () => {
+    const { container, onChange, wheel } = renderEditor();
+    wheel(-100);
+    press('Zoom in');
+    press('Fit');
+    expect(onChange).not.toHaveBeenCalled();
+    expect(currentEditor().canUndo).toBe(false);
+
+    drawStroke(container, [[500, 300]]);
+    press('Zoom in');
+    press('Undo');
+
+    expect(currentEditor().scene.layers[0].shapes).toHaveLength(0);
+    expect(percentage()).toBe('75%');
+  });
+
+  it('fits again when the panel gets another size', () => {
+    const { show } = renderEditor();
+    press('Zoom in');
+
+    show(createEmptyScene({ height: 2400 }));
+
+    expect(percentage()).toBe('25%');
   });
 });
