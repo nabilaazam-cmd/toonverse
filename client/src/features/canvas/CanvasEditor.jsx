@@ -2,6 +2,7 @@ import { useState } from 'react';
 import CanvasStage from './CanvasStage.jsx';
 import LayersPanel from './components/LayersPanel.jsx';
 import Toolbar from './components/Toolbar.jsx';
+import ZoomControls from './components/ZoomControls.jsx';
 import {
   addLayer,
   addShape,
@@ -14,6 +15,7 @@ import {
 import { FREE_LIMITS } from '../premium/limits.js';
 import useCanvasEditor from './useCanvasEditor.js';
 import useKeyboardShortcuts from './useKeyboardShortcuts.js';
+import useZoomPan from './useZoomPan.js';
 import { addRecentColor } from './utils/colors.js';
 
 // The canvas editor (Task 6.4): the drawing area for one panel.
@@ -34,10 +36,16 @@ import { addRecentColor } from './utils/colors.js';
 //
 // Undo and redo (6.15) are buttons in the toolbar and keyboard shortcuts. Both use the hook's history.
 //
-// The layers panel is beside the stage on wide screens and below it on narrow ones. Only the stage
-// scrolls when there is too little room for it; the toolbar stays in place and wraps.
+// The drawing is seen through a viewing area of a fixed height, as wide as there is room for. The mouse
+// wheel and the buttons below it zoom inside that area (6.16); undo leaves the zoom alone.
+//
+// The layers panel is beside the viewing area on wide screens and below it on narrow ones.
 export default function CanvasEditor({ scene, onChange }) {
   const editor = useCanvasEditor({ scene, onChange });
+  const { viewportRef, area, view, ...zoom } = useZoomPan({
+    panelWidth: editor.scene.width,
+    panelHeight: editor.scene.height,
+  });
   const [recentColors, setRecentColors] = useState([]);
   // Task 11.6 replaces this with the user's real limit.
   const { maxLayers } = FREE_LIMITS;
@@ -97,17 +105,35 @@ export default function CanvasEditor({ scene, onChange }) {
         onRedo={editor.redo}
       />
       <div className="flex flex-col gap-3 lg:flex-row lg:items-start">
-        <div className="min-w-0 overflow-auto lg:flex-1">
-          <CanvasStage
-            scene={editor.scene}
-            activeLayerId={editor.activeLayerId}
-            tool={editor.tool}
-            brush={{
-              color: editor.brushColor,
-              size: editor.brushSize,
-              opacity: editor.brushOpacity,
-            }}
-            onStrokeEnd={handleStrokeEnd}
+        <div className="flex min-w-0 flex-col gap-3 lg:flex-1">
+          <div
+            ref={viewportRef}
+            data-testid="canvas-viewport"
+            className="h-[70vh] min-h-80 overflow-hidden rounded-lg border border-[#EAD8CD] bg-[#F3E7DF]"
+          >
+            <CanvasStage
+              scene={editor.scene}
+              activeLayerId={editor.activeLayerId}
+              tool={editor.tool}
+              brush={{
+                color: editor.brushColor,
+                size: editor.brushSize,
+                opacity: editor.brushOpacity,
+              }}
+              onStrokeEnd={handleStrokeEnd}
+              width={area.width}
+              height={area.height}
+              view={view}
+              onWheelZoom={zoom.zoomByWheel}
+            />
+          </div>
+          <ZoomControls
+            scale={view.scale}
+            canZoomIn={zoom.canZoomIn}
+            canZoomOut={zoom.canZoomOut}
+            onZoomIn={zoom.zoomIn}
+            onZoomOut={zoom.zoomOut}
+            onFit={zoom.fit}
           />
         </div>
         <LayersPanel

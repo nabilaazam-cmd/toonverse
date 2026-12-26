@@ -3,9 +3,12 @@ import { Layer, Line, Stage } from 'react-konva';
 import { addStrokePoint, finishStroke, startBrushStroke } from './tools/brush.js';
 import { startEraserStroke } from './tools/eraser.js';
 
-// The drawing surface of the canvas editor: a React-Konva stage the size of the scene (800 pixels
-// wide, the panel's height), created by Task 6.4. Task 6.8 draws the scene on it, and Tasks 6.9 and
-// 6.11 add drawing with the brush and the eraser.
+// The drawing surface of the canvas editor: a React-Konva stage, created by Task 6.4. Task 6.8 draws
+// the scene on it, and Tasks 6.9 and 6.11 add drawing with the brush and the eraser.
+//
+// The stage fills the editor's viewing area (6.16). The panel (800 pixels wide, the panel's height)
+// lies somewhere in it, at the scale and position of the view. The white panel itself is an ordinary
+// element behind the stage, because a Konva layer for it would cost one more canvas.
 //
 // - One Konva Layer per visible scene layer, in scene order (layers[0] at the bottom), with the
 //   layer's opacity. Hidden layers are not drawn; locked layers are drawn normally (locking only
@@ -24,13 +27,20 @@ import { startEraserStroke } from './tools/eraser.js';
 //   the tool it started with. Any other tool draws nothing.
 // - A locked, hidden or missing layer ignores input. This is checked again at the end, and the
 //   stroke is dropped if its layer has become locked, hidden or removed.
-// Zoom and pan (6.16–6.17) and performance tuning (6.20) come later.
+// - A stroke starts inside the panel. It may go over the edge and come back, but every layer is
+//   clipped to the panel, so nothing outside it is ever shown.
+//
+// The wheel zooms (6.16) and never scrolls the page. During a stroke it does nothing.
+// Panning (6.17) and performance tuning (6.20) come later.
 
 // How each drawing tool starts its stroke.
 const STROKE_STARTERS = { brush: startBrushStroke, eraser: startEraserStroke };
 
 // How far a dot is stretched when it is drawn, in pixels. See linePoints.
 const DOT_NUDGE = 0.01;
+
+// The panel at 100% in the top left corner of the stage.
+const PLAIN_VIEW = { scale: 1, x: 0, y: 0 };
 
 // Points are a flat list [x1, y1, x2, y2, ...] of numbers.
 function hasValidPoints(points) {
@@ -57,10 +67,14 @@ function canDrawOn(scene, layerId) {
 }
 
 // Where the pointer is on the drawing, or null when Konva does not know. The relative position
-// takes the stage's own zoom and pan into account, so drawing stays correct when 6.16 adds them.
+// takes the stage's own scale and position into account, so it is a point of the panel at any zoom.
 function pointerPoint(event) {
   const point = event.target.getStage()?.getRelativePointerPosition();
   return point && Number.isFinite(point.x) && Number.isFinite(point.y) ? point : null;
+}
+
+function isOnPanel(scene, point) {
+  return point.x >= 0 && point.x <= scene.width && point.y >= 0 && point.y <= scene.height;
 }
 
 function StrokeLine({ stroke }) {
@@ -80,7 +94,19 @@ function StrokeLine({ stroke }) {
 }
 
 // brush is { color, size, opacity }, read when a stroke starts. The eraser uses the same settings.
-export default function CanvasStage({ scene, activeLayerId, tool, brush, onStrokeEnd }) {
+// width and height are the viewing area's size, and view is { scale, x, y } (useZoomPan.js).
+// onWheelZoom(point, wheelEvent) gets the pointer's place in the viewing area.
+export default function CanvasStage({
+  scene,
+  activeLayerId,
+  tool,
+  brush,
+  onStrokeEnd,
+  width = scene.width,
+  height = scene.height,
+  view = PLAIN_VIEW,
+  onWheelZoom,
+}) {
   // The stroke being drawn: { pointerId, layerId, stroke }, or null. The state draws it; the ref
   // gives the event handlers the latest value, because several events can arrive before a render.
   const [draft, setDraft] = useState(null);
@@ -98,7 +124,7 @@ export default function CanvasStage({ scene, activeLayerId, tool, brush, onStrok
       return;
     }
     const point = pointerPoint(event);
-    if (point) {
+    if (point && isOnPanel(scene, point)) {
       updateDraft({ pointerId, layerId: activeLayerId, stroke: startStroke(point, brush) });
     }
   }
@@ -128,15 +154,40 @@ export default function CanvasStage({ scene, activeLayerId, tool, brush, onStrok
     }
   }
 
+  function handleWheel(event) {
+    event.evt.preventDefault();
+    const point = event.target.getStage()?.getPointerPosition();
+    if (point && !draftRef.current) {
+      onWheelZoom?.(point, event.evt);
+    }
+  }
+
   return (
     <div
       aria-label="Drawing canvas"
-      className="inline-block touch-none border border-ink/20 bg-white"
+      className="relative touch-none overflow-hidden"
       data-testid="canvas-stage"
+      style={{ width, height }}
     >
+      <div
+        aria-hidden="true"
+        className="absolute bg-white ring-1 ring-ink/20"
+        data-testid="canvas-panel"
+        style={{
+          left: view.x,
+          top: view.y,
+          width: scene.width * view.scale,
+          height: scene.height * view.scale,
+        }}
+      />
       <Stage
-        width={scene.width}
-        height={scene.height}
+        width={width}
+        height={height}
+        x={view.x}
+        y={view.y}
+        scaleX={view.scale}
+        scaleY={view.scale}
+        onWheel={handleWheel}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerEnd}
@@ -146,7 +197,15 @@ export default function CanvasStage({ scene, activeLayerId, tool, brush, onStrok
         {scene.layers
           .filter((layer) => layer.visible)
           .map((layer) => (
-            <Layer key={layer.id} id={layer.id} opacity={layer.opacity}>
+            <Layer
+              key={layer.id}
+              id={layer.id}
+              opacity={layer.opacity}
+              clipX={0}
+              clipY={0}
+              clipWidth={scene.width}
+              clipHeight={scene.height}
+            >
               {layer.shapes
                 .filter((shape) => shape.type === 'stroke' && hasValidPoints(shape.points))
                 .map((stroke) => (
