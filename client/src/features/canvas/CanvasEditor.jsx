@@ -11,6 +11,7 @@ import {
   setLayerLock,
   setLayerVisibility,
 } from './state/sceneReducer.js';
+import { FREE_LIMITS } from '../premium/limits.js';
 import useCanvasEditor from './useCanvasEditor.js';
 import { addRecentColor } from './utils/colors.js';
 
@@ -35,6 +36,8 @@ import { addRecentColor } from './utils/colors.js';
 export default function CanvasEditor({ scene, onChange }) {
   const editor = useCanvasEditor({ scene, onChange });
   const [recentColors, setRecentColors] = useState([]);
+  // Task 11.6 replaces this with the user's real limit.
+  const { maxLayers } = FREE_LIMITS;
 
   function handleStrokeEnd(layerId, stroke) {
     editor.dispatch(addShape(layerId, stroke));
@@ -43,8 +46,12 @@ export default function CanvasEditor({ scene, onChange }) {
     }
   }
 
-  // A new layer goes on top and becomes the active one.
+  // A new layer goes on top and becomes the active one. At the layer limit (6.14) nothing happens: the
+  // panel explains why. Undo and redo need no check, because they only bring back earlier scenes.
   function handleAddLayer() {
+    if (editor.scene.layers.length >= maxLayers) {
+      return;
+    }
     const id = crypto.randomUUID();
     editor.dispatch(addLayer({ id }));
     editor.setActiveLayerId(id);
@@ -97,6 +104,7 @@ export default function CanvasEditor({ scene, onChange }) {
         <LayersPanel
           layers={editor.scene.layers}
           activeLayerId={editor.activeLayerId}
+          maxLayers={maxLayers}
           onSelect={editor.setActiveLayerId}
           onAdd={handleAddLayer}
           onRename={(layerId, name) => editor.dispatch(renameLayer(layerId, name))}

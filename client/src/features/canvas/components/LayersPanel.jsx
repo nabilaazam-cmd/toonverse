@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import ConfirmDialog from '../../../components/ui/ConfirmDialog.jsx';
+import { PREMIUM_LIMITS } from '../../premium/limits.js';
 
 // The layers panel (Task 6.13): lists the drawing's layers and changes them.
 //
@@ -11,8 +12,10 @@ import ConfirmDialog from '../../../components/ui/ConfirmDialog.jsx';
 // select, hide and lock its layer. The buttons under the list change the active layer: they stay in
 // the same place when layers move or disappear, so keyboard focus is never lost.
 //
-// Locking only stops drawing, so a locked layer can still be renamed, moved and deleted. The layer
-// limit comes in Task 6.14.
+// Locking only stops drawing, so a locked layer can still be renamed, moved and deleted.
+//
+// At the layer limit (Task 6.14) only adding stops. A drawing that already has more layers than the
+// limit keeps all of them. The texts say "Free" because everyone has the free limits until Task 11.6.
 
 // The longest name the rename field accepts.
 const MAX_NAME_LENGTH = 40;
@@ -111,6 +114,7 @@ function drawingNote({ name, visible, locked }) {
 export default function LayersPanel({
   layers,
   activeLayerId,
+  maxLayers,
   onSelect,
   onAdd,
   onRename,
@@ -121,6 +125,7 @@ export default function LayersPanel({
 }) {
   const headingId = useId();
   const lastLayerNoteId = useId();
+  const limitNoteId = useId();
   const renameButtonRef = useRef(null);
   const [renamingId, setRenamingId] = useState(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -128,6 +133,7 @@ export default function LayersPanel({
   const activeIndex = layers.findIndex((layer) => layer.id === activeLayerId);
   const activeLayer = layers[activeIndex];
   const isOnlyLayer = layers.length === 1;
+  const isAtLimit = layers.length >= maxLayers;
 
   // After Enter or Escape, focus goes back to the button that opened the field. After a click or Tab
   // it stays where the user went.
@@ -201,7 +207,30 @@ export default function LayersPanel({
         ))}
       </ul>
 
-      <PanelButton onClick={onAdd}>+ Add layer</PanelButton>
+      <PanelButton
+        unavailable={isAtLimit}
+        aria-describedby={isAtLimit ? limitNoteId : undefined}
+        onClick={onAdd}
+      >
+        + Add layer
+      </PanelButton>
+      <div className="flex flex-col gap-1.5 text-xs">
+        <p>
+          {`${layers.length} of ${maxLayers} layers (Free).`}
+          {!isAtLimit && ` Premium: ${PREMIUM_LIMITS.maxLayers}.`}
+        </p>
+        {/* Always on the page, so screen readers announce the text when it changes. */}
+        <p
+          id={limitNoteId}
+          role="status"
+          className={
+            isAtLimit ? 'rounded border border-[#EAD8CD] bg-[#FBE5D8] p-2 font-medium' : undefined
+          }
+        >
+          {isAtLimit &&
+            `Free accounts can use ${maxLayers} layers. Premium: ${PREMIUM_LIMITS.maxLayers}.`}
+        </p>
+      </div>
 
       {activeLayer && (
         <div
@@ -239,7 +268,7 @@ export default function LayersPanel({
           A drawing needs at least one layer, so the last one cannot be deleted.
         </p>
       )}
-      {/* Always on the page, so screen readers announce the text when it changes. */}
+      {/* Always on the page, like the limit text above. */}
       <p role="status" className="text-xs font-medium">
         {activeLayer ? drawingNote(activeLayer) : ''}
       </p>
