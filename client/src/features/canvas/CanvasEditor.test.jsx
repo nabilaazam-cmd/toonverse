@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import CanvasEditor from './CanvasEditor.jsx';
 import LayersPanel from './components/LayersPanel.jsx';
+import { renameLayer } from './state/sceneReducer.js';
 import useCanvasEditor, { DEFAULT_TOOL_SETTINGS } from './useCanvasEditor.js';
 import { createEmptyScene, PANEL_WIDTH, SCENE_FORMAT_VERSION } from './utils/scene.js';
 
@@ -13,9 +14,9 @@ import { createEmptyScene, PANEL_WIDTH, SCENE_FORMAT_VERSION } from './utils/sce
 // Task 6.12: the chosen colour applies to the next stroke, and used colours become recent colours.
 // Task 6.13: the layers panel changes the layers, one undo step per change.
 // Task 6.14: no layer can be added at the layer limit.
+// Task 6.15: the undo and redo buttons and keys use the hook's history.
 
-// The real hook, wrapped so the tests can reach what it returned to the editor: the undo and redo
-// buttons come in Task 6.15.
+// The real hook, wrapped so the tests can reach what it returned to the editor.
 vi.mock('./useCanvasEditor.js', async (importOriginal) => {
   const actual = await importOriginal();
   return { ...actual, default: vi.fn(actual.default) };
@@ -713,5 +714,186 @@ describe('CanvasEditor layer limit', () => {
     expect([layerCount(), canAdd()]).toEqual([10, false]);
     click('Delete');
     expect([layerCount(), canAdd()]).toEqual([9, true]);
+  });
+});
+
+describe('CanvasEditor undo and redo', () => {
+  const button = (name) => screen.getByRole('button', { name });
+  const click = (name) => fireEvent.click(button(name));
+  const press = (key, options = {}, target = document.body) =>
+    fireEvent.keyDown(target, { key, ctrlKey: true, ...options });
+  const canUse = () => ['Undo', 'Redo'].map((name) => !button(name).hasAttribute('aria-disabled'));
+  const strokeCount = () => currentEditor().scene.layers[0].shapes.length;
+  const layerNames = () => currentEditor().scene.layers.map((layer) => layer.name);
+
+  function renderEditor() {
+    const scene = createEmptyScene();
+    const onChange = vi.fn();
+    const { container } = render(<CanvasEditor scene={scene} onChange={onChange} />);
+    return { scene, onChange, container };
+  }
+
+  it('has buttons that follow the history, and report each change once', () => {
+    const { scene, onChange, container } = renderEditor();
+    expect(canUse()).toEqual([false, false]);
+    click('Undo');
+    click('Redo');
+    expect(onChange).not.toHaveBeenCalled();
+
+    drawStroke(container, [[10, 10]]);
+    const drawn = currentEditor().scene;
+    expect(canUse()).toEqual([true, false]);
+
+    click('Undo');
+    expect(currentEditor().scene).toBe(scene);
+    expect(canUse()).toEqual([false, true]);
+
+    click('Redo');
+    expect(currentEditor().scene).toBe(drawn);
+    expect(canUse()).toEqual([true, false]);
+    expect(onChange.mock.calls).toEqual([[drawn], [scene], [drawn]]);
+  });
+
+  it.each([
+    ['Ctrl+Shift+Z', () => press('Z', { shiftKey: true })],
+    ['Ctrl+Y', () => press('y')],
+  ])('undoes with Ctrl+Z and redoes with %s', (_name, redo) => {
+    const { scene, container } = renderEditor();
+    drawStroke(container, [[10, 10]]);
+    const drawn = currentEditor().scene;
+
+    press('z');
+    expect(currentEditor().scene).toBe(scene);
+    redo();
+    expect(currentEditor().scene).toBe(drawn);
+  });
+
+  it('goes 50 steps back and forward, and no further', () => {
+    const { scene, onChange } = renderEditor();
+    // 51 renames, 'Step 1' to 'Step 51': quick to run, and the name tells which step is shown.
+    act(() => {
+      for (let step = 1; step <= 51; step += 1) {
+        currentEditor().dispatch(renameLayer(scene.layers[0].id, `Step ${step}`));
+      }
+    });
+    onChange.mockClear();
+
+    for (let step = 50; step >= 1; step -= 1) {
+      press('z');
+      expect(layerNames()).toEqual([`Step ${step}`]);
+    }
+    expect(canUse()).toEqual([false, true]);
+    press('z');
+    expect(layerNames()).toEqual(['Step 1']);
+
+    for (let step = 2; step <= 51; step += 1) {
+      press('y');
+      expect(layerNames()).toEqual([`Step ${step}`]);
+    }
+    expect(canUse()).toEqual([true, false]);
+    press('y');
+    expect(layerNames()).toEqual(['Step 51']);
+    expect(onChange).toHaveBeenCalledTimes(100);
+  });
+
+  it('cannot redo any more after a new change', () => {
+    const { container } = renderEditor();
+    drawStroke(container, [[10, 10]]);
+    press('z');
+
+    drawStroke(container, [
+      [20, 20],
+      [30, 30],
+    ]);
+
+    expect(canUse()).toEqual([true, false]);
+    press('y');
+    expect(currentEditor().scene.layers[0].shapes.map((stroke) => stroke.points)).toEqual([
+      [20, 20, 30, 30],
+    ]);
+  });
+
+  it('does nothing while a layer is being renamed, and works again afterwards', () => {
+    const { container } = renderEditor();
+    drawStroke(container, [[10, 10]]);
+    click('Rename');
+    const field = screen.getByRole('textbox', { name: 'Layer name' });
+    fireEvent.change(field, { target: { value: 'Sky' } });
+
+    // Checked after every key: an undo and a redo together would leave the drawing as it was.
+    const before = currentEditor().scene;
+    press('z', {}, field);
+    expect(currentEditor().scene).toBe(before);
+    press('Z', { shiftKey: true }, field);
+    press('y', {}, field);
+    expect(currentEditor().scene).toBe(before);
+    expect(screen.getByRole('textbox', { name: 'Layer name' }).value).toBe('Sky');
+
+    fireEvent.keyDown(field, { key: 'Enter' });
+    expect(layerNames()).toEqual(['Sky']);
+    press('z', {}, document.activeElement);
+    expect([layerNames(), strokeCount()]).toEqual([['Layer 1'], 1]);
+  });
+
+  it('does nothing while the delete question is open, so the layer it names is deleted', () => {
+    const { container } = renderEditor();
+    drawStroke(container, [[10, 10]]);
+    click('+ Add layer');
+    drawStroke(container, [[20, 20]]);
+    click('+ Add layer');
+    click('Layer 2');
+    click('Delete');
+    const before = currentEditor().scene;
+
+    press('z', {}, button('Cancel'));
+    press('z');
+    expect(currentEditor().scene).toBe(before);
+    expect(screen.getByRole('heading', { name: 'Delete "Layer 2"?' })).toBeTruthy();
+    click('Delete layer');
+    expect(layerNames()).toEqual(['Layer 1', 'Layer 3']);
+
+    press('z');
+    expect(currentEditor().scene).toBe(before);
+  });
+
+  it('works while a slider or the colour input has the focus', () => {
+    const { container } = renderEditor();
+    drawStroke(container, [[10, 10]]);
+    drawStroke(container, [[20, 20]]);
+
+    press('z', {}, screen.getByRole('slider', { name: 'Size' }));
+    expect(strokeCount()).toBe(1);
+    press('z', {}, screen.getByLabelText('Colour'));
+    expect(strokeCount()).toBe(0);
+  });
+
+  it('undoes an earlier stroke during an unfinished one, which is then added as usual', () => {
+    const { container } = renderEditor();
+    drawStroke(container, [[10, 10]]);
+    const target = container.querySelector('.konvajs-content');
+    fireEvent.pointerDown(target, { clientX: 20, clientY: 20, pointerId: 1, button: 0 });
+
+    press('z');
+    expect([strokeCount(), ...canUse()]).toEqual([0, false, true]);
+    fireEvent.pointerMove(target, { clientX: 30, clientY: 30, pointerId: 1 });
+    fireEvent.pointerUp(target, { clientX: 30, clientY: 30, pointerId: 1, button: 0 });
+
+    expect(currentEditor().scene.layers[0].shapes.map((stroke) => stroke.points)).toEqual([
+      [20, 20, 30, 30],
+    ]);
+    expect(canUse()).toEqual([true, false]);
+  });
+
+  it('drops an unfinished stroke when undo removes its layer', () => {
+    const { container } = renderEditor();
+    click('+ Add layer');
+    const target = container.querySelector('.konvajs-content');
+    fireEvent.pointerDown(target, { clientX: 20, clientY: 20, pointerId: 1, button: 0 });
+
+    press('z');
+    fireEvent.pointerUp(target, { clientX: 20, clientY: 20, pointerId: 1, button: 0 });
+
+    expect([layerNames(), strokeCount()]).toEqual([['Layer 1'], 0]);
+    expect(canUse()).toEqual([false, true]);
   });
 });
