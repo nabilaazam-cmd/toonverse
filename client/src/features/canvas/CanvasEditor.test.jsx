@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import CanvasEditor from './CanvasEditor.jsx';
+import LayersPanel from './components/LayersPanel.jsx';
 import useCanvasEditor, { DEFAULT_TOOL_SETTINGS } from './useCanvasEditor.js';
 import { createEmptyScene, PANEL_WIDTH, SCENE_FORMAT_VERSION } from './utils/scene.js';
 
@@ -11,10 +12,17 @@ import { createEmptyScene, PANEL_WIDTH, SCENE_FORMAT_VERSION } from './utils/sce
 // Task 6.11: the eraser, chosen in the toolbar, erases on the active layer.
 // Task 6.12: the chosen colour applies to the next stroke, and used colours become recent colours.
 // Task 6.13: the layers panel changes the layers, one undo step per change.
+// Task 6.14: no layer can be added at the layer limit.
 
 // The real hook, wrapped so the tests can reach what it returned to the editor: the undo and redo
 // buttons come in Task 6.15.
 vi.mock('./useCanvasEditor.js', async (importOriginal) => {
+  const actual = await importOriginal();
+  return { ...actual, default: vi.fn(actual.default) };
+});
+
+// The real panel, wrapped so a test can call onAdd without its button, which stops at the limit too.
+vi.mock('./components/LayersPanel.jsx', async (importOriginal) => {
   const actual = await importOriginal();
   return { ...actual, default: vi.fn(actual.default) };
 });
@@ -597,5 +605,113 @@ describe('CanvasEditor layers', () => {
 
     const scroller = screen.getByTestId('canvas-stage').closest('.overflow-auto');
     expect(scroller.contains(screen.getByRole('region', { name: 'Layers' }))).toBe(false);
+  });
+});
+
+describe('CanvasEditor layer limit', () => {
+  const click = (name) => fireEvent.click(screen.getByRole('button', { name }));
+  const layerCount = () => currentEditor().scene.layers.length;
+  const canAdd = () =>
+    !screen.getByRole('button', { name: '+ Add layer' }).hasAttribute('aria-disabled');
+
+  function renderLayers(count) {
+    const scene = createEmptyScene();
+    scene.layers = Array.from({ length: count }, (_, index) => ({
+      ...createEmptyScene().layers[0],
+      name: `Layer ${index + 1}`,
+    }));
+    const onChange = vi.fn();
+    const { container } = render(<CanvasEditor scene={scene} onChange={onChange} />);
+    return { scene, onChange, container };
+  }
+
+  it('adds the tenth layer but not an eleventh', () => {
+    const { onChange } = renderLayers(9);
+
+    click('+ Add layer');
+    expect(layerCount()).toBe(10);
+    const full = currentEditor().scene;
+    const active = currentEditor().activeLayerId;
+    click('+ Add layer');
+
+    expect(currentEditor().scene).toBe(full);
+    expect(currentEditor().activeLayerId).toBe(active);
+    expect(onChange).toHaveBeenCalledTimes(1);
+    act(() => currentEditor().undo());
+    expect(currentEditor().canUndo).toBe(false);
+  });
+
+  it('refuses a layer at the limit even when the panel asks for one', () => {
+    const { scene, onChange } = renderLayers(10);
+
+    act(() => LayersPanel.mock.lastCall[0].onAdd());
+
+    expect(currentEditor().scene).toBe(scene);
+    expect(currentEditor().canUndo).toBe(false);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('follows undo and redo across the limit, and a refused layer keeps redo', () => {
+    renderLayers(9);
+    click('+ Add layer');
+    const full = currentEditor().scene;
+    click('Hide Layer 1');
+
+    act(() => currentEditor().undo());
+    expect(canAdd()).toBe(false);
+    click('+ Add layer');
+    expect(currentEditor().canRedo).toBe(true);
+
+    act(() => currentEditor().undo());
+    expect([layerCount(), canAdd()]).toEqual([9, true]);
+    act(() => currentEditor().redo());
+    expect(currentEditor().scene).toBe(full);
+    expect(canAdd()).toBe(false);
+  });
+
+  it('can add again after a delete, and undo brings the full drawing back', () => {
+    const { scene } = renderLayers(10);
+
+    click('Delete');
+    expect([layerCount(), canAdd()]).toEqual([9, true]);
+    click('+ Add layer');
+    expect([layerCount(), canAdd()]).toEqual([10, false]);
+
+    act(() => currentEditor().undo());
+    act(() => currentEditor().undo());
+    expect(currentEditor().scene).toBe(scene);
+    expect(canAdd()).toBe(false);
+  });
+
+  it('still selects, hides, locks, renames, moves and draws at the limit', () => {
+    const { container } = renderLayers(10);
+
+    click('Layer 5');
+    click('Hide Layer 1');
+    click('Lock Layer 2');
+    click('Rename');
+    const field = screen.getByRole('textbox', { name: 'Layer name' });
+    fireEvent.change(field, { target: { value: 'Sky' } });
+    fireEvent.keyDown(field, { key: 'Enter' });
+    click('Move up');
+    drawStroke(container, [[10, 10]]);
+
+    const { layers } = currentEditor().scene;
+    expect(layers).toHaveLength(10);
+    expect([layers[0].visible, layers[1].locked]).toEqual([false, true]);
+    expect([layers[5].name, layers[5].shapes.length]).toEqual(['Sky', 1]);
+  });
+
+  it('keeps every layer of a drawing that is over the limit, and only blocks adding', () => {
+    const { scene, onChange } = renderLayers(12);
+    click('+ Add layer');
+    expect(currentEditor().scene).toBe(scene);
+    expect(onChange).not.toHaveBeenCalled();
+
+    click('Delete');
+    click('Delete');
+    expect([layerCount(), canAdd()]).toEqual([10, false]);
+    click('Delete');
+    expect([layerCount(), canAdd()]).toEqual([9, true]);
   });
 });

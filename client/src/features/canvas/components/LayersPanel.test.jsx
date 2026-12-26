@@ -4,6 +4,7 @@ import LayersPanel from './LayersPanel.jsx';
 
 // Task 6.13: the layers panel shows the layers it is given and reports what the user asks for. The
 // scene changes, undo and redo are tested in CanvasEditor.test.jsx.
+// Task 6.14: it shows the layer count and stops adding at the layer limit.
 
 function makeLayer(id, name, changes = {}) {
   return { id, name, visible: true, locked: false, opacity: 1, shapes: [], ...changes };
@@ -23,7 +24,7 @@ function renderPanel(props = {}) {
     onLockChange: vi.fn(),
     onDelete: vi.fn(),
   };
-  const all = { layers: LAYERS, activeLayerId: 'b', ...handlers, ...props };
+  const all = { layers: LAYERS, activeLayerId: 'b', maxLayers: 10, ...handlers, ...props };
   const view = render(<LayersPanel {...all} />);
   return { ...handlers, update: (next) => view.rerender(<LayersPanel {...all} {...next} />) };
 }
@@ -76,7 +77,8 @@ describe('LayersPanel list', () => {
 
   it('says why nothing can be drawn on a hidden or locked active layer', () => {
     const { update } = renderPanel();
-    const note = () => screen.getByRole('status').textContent;
+    // The other status text is the layer limit.
+    const note = () => screen.getAllByRole('status')[1].textContent;
     const withSketch = (changes) => ({ layers: [LAYERS[0], makeLayer('b', 'Sketch', changes)] });
     expect(note()).toBe('');
 
@@ -88,6 +90,48 @@ describe('LayersPanel list', () => {
     expect(note()).toBe('Sketch is hidden and locked. Show and unlock it to draw on it.');
     update({ ...withSketch({ locked: true }), activeLayerId: 'a' });
     expect(note()).toBe('');
+  });
+});
+
+describe('LayersPanel limit', () => {
+  const makeLayers = (count) =>
+    Array.from({ length: count }, (_, index) => makeLayer(`id-${index + 1}`, `Layer ${index + 1}`));
+  const limitNote = () => screen.getAllByRole('status')[0];
+
+  it('shows the count, and can still add below the limit', () => {
+    const { onAdd } = renderPanel({ layers: makeLayers(9), activeLayerId: 'id-9' });
+
+    expect(screen.getByText('9 of 10 layers (Free). Premium: 20.')).toBeTruthy();
+    expect(limitNote().textContent).toBe('');
+    expect(isUnavailable('+ Add layer')).toBe(false);
+    expect(button('+ Add layer').hasAttribute('aria-describedby')).toBe(false);
+    click('+ Add layer');
+    expect(onAdd).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([10, 12])('cannot add with %i layers, says why, and lists every layer', (count) => {
+    const { onAdd } = renderPanel({ layers: makeLayers(count), activeLayerId: 'id-1' });
+
+    button('+ Add layer').focus();
+    click('+ Add layer');
+
+    expect(onAdd).not.toHaveBeenCalled();
+    expect(isUnavailable('+ Add layer')).toBe(true);
+    expect(document.activeElement).toBe(button('+ Add layer'));
+    expect(screen.getByText(`${count} of 10 layers (Free).`)).toBeTruthy();
+    expect(limitNote().textContent).toBe('Free accounts can use 10 layers. Premium: 20.');
+    expect(button('+ Add layer').getAttribute('aria-describedby')).toBe(limitNote().id);
+    expect(screen.getAllByRole('listitem')).toHaveLength(count);
+  });
+
+  it('can add again when a layer is gone', () => {
+    const { onAdd, update } = renderPanel({ layers: makeLayers(10), activeLayerId: 'id-1' });
+
+    update({ layers: makeLayers(9) });
+    click('+ Add layer');
+
+    expect(onAdd).toHaveBeenCalledTimes(1);
+    expect(limitNote().textContent).toBe('');
   });
 });
 
