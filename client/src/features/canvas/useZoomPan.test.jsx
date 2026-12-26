@@ -11,6 +11,7 @@ import useZoomPan, {
 } from './useZoomPan.js';
 
 // Task 6.16: the zoom calculations, and the hook that measures the viewing area and keeps the view.
+// Task 6.17: panning.
 
 const PANEL = { width: 800, height: 1200 };
 
@@ -250,6 +251,47 @@ describe('useZoomPan', () => {
 
     rerender(<Area height={1200} />);
     expect(latest.view).toEqual({ scale: 0.5, x: 300, y: 16 });
+  });
+
+  it('pans to any place, also far outside the area, without changing the zoom', () => {
+    render(<Area />);
+
+    act(() => latest.panTo({ x: -5000, y: 4000 }));
+    expect(latest.view).toEqual({ scale: 0.5, x: -5000, y: 4000 });
+
+    act(() => latest.zoomIn());
+    act(() => latest.panTo({ x: 10, y: 20 }));
+    expect(latest.view).toEqual({ scale: 0.75, x: 10, y: 20 });
+
+    act(() => latest.fit());
+    expect(latest.view).toEqual({ scale: 0.5, x: 300, y: 16 });
+  });
+
+  it('zooms around the pointer after a pan, also when both arrive together', () => {
+    render(<Area />);
+    const pointer = { x: 410, y: 95 };
+
+    act(() => {
+      latest.panTo({ x: 40, y: -60 });
+      latest.zoomByWheel(pointer, { deltaY: -100 });
+    });
+
+    expect(latest.view.scale).toBeCloseTo(0.5 * Math.exp(0.15), 10);
+    expectSamePoint(
+      panelPoint(latest.view, pointer),
+      panelPoint({ scale: 0.5, x: 40, y: -60 }, pointer),
+    );
+  });
+
+  it('keeps the place the user panned to when the area changes, but fits a panel of another size', () => {
+    const { rerender } = render(<Area />);
+    act(() => latest.panTo({ x: 10, y: 20 }));
+
+    resize(432, 900);
+    expect(latest.view).toEqual({ scale: 0.5, x: 10, y: 20 });
+
+    rerender(<Area height={600} />);
+    expect(latest.view).toEqual(fitView(size, { width: 800, height: 600 }));
   });
 
   it('is as large as the panel, at 100%, while the area has no size', () => {

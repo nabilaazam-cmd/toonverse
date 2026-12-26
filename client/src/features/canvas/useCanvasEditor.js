@@ -27,8 +27,8 @@ import { sceneReducer } from './state/sceneReducer.js';
 // Layer and shape changes use the Task 6.5 action helpers, for example
 // editor.dispatch(addLayer()) or editor.dispatch(addShape(editor.activeLayerId, stroke)).
 
-// The drawing tools: the brush (6.9) and the eraser (6.11).
-export const EDITOR_TOOLS = Object.freeze(['brush', 'eraser']);
+// The tools: the brush (6.9), the eraser (6.11) and the hand (6.17), which moves the view.
+export const EDITOR_TOOLS = Object.freeze(['brush', 'eraser', 'hand']);
 
 // Brush size limits in pixels (the 6.10 slider).
 export const MIN_BRUSH_SIZE = 1;

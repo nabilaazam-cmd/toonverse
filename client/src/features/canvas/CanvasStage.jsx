@@ -30,8 +30,13 @@ import { startEraserStroke } from './tools/eraser.js';
 // - A stroke starts inside the panel. It may go over the edge and come back, but every layer is
 //   clipped to the panel, so nothing outside it is ever shown.
 //
-// The wheel zooms (6.16) and never scrolls the page. During a stroke it does nothing.
-// Panning (6.17) and performance tuning (6.20) come later.
+// The wheel zooms (6.16) and never scrolls the page. During a stroke or a pan it does nothing.
+//
+// Panning (6.17): with the hand tool, Konva's own dragging moves the stage. Every move is reported with
+// onPan, so that the view, and with it the white panel behind the stage, moves along. A drag goes on
+// outside the viewing area, and stops when the button is released or the tool is no longer the hand.
+//
+// Performance tuning (6.20) comes later.
 
 // How each drawing tool starts its stroke.
 const STROKE_STARTERS = { brush: startBrushStroke, eraser: startEraserStroke };
@@ -95,18 +100,22 @@ function StrokeLine({ stroke }) {
 
 // brush is { color, size, opacity }, read when a stroke starts. The eraser uses the same settings.
 // width and height are the viewing area's size, and view is { scale, x, y } (useZoomPan.js).
-// onWheelZoom(point, wheelEvent) gets the pointer's place in the viewing area.
+// onWheelZoom(point, wheelEvent) gets the pointer's place in the viewing area, and onPan({ x, y }) the
+// panel's new place in it. onDrawingChange(isDrawing) is called when a stroke starts and when it ends.
 export default function CanvasStage({
   scene,
   activeLayerId,
   tool,
   brush,
   onStrokeEnd,
+  onDrawingChange,
   width = scene.width,
   height = scene.height,
   view = PLAIN_VIEW,
   onWheelZoom,
+  onPan,
 }) {
+  const canPan = tool === 'hand';
   // The stroke being drawn: { pointerId, layerId, stroke }, or null. The state draws it; the ref
   // gives the event handlers the latest value, because several events can arrive before a render.
   const [draft, setDraft] = useState(null);
@@ -126,6 +135,7 @@ export default function CanvasStage({
     const point = pointerPoint(event);
     if (point && isOnPanel(scene, point)) {
       updateDraft({ pointerId, layerId: activeLayerId, stroke: startStroke(point, brush) });
+      onDrawingChange?.(true);
     }
   }
 
@@ -149,6 +159,7 @@ export default function CanvasStage({
       return;
     }
     updateDraft(null);
+    onDrawingChange?.(false);
     if (canDrawOn(scene, current.layerId)) {
       onStrokeEnd?.(current.layerId, finishStroke(current.stroke));
     }
@@ -157,15 +168,24 @@ export default function CanvasStage({
   function handleWheel(event) {
     event.evt.preventDefault();
     const point = event.target.getStage()?.getPointerPosition();
-    if (point && !draftRef.current) {
+    // Konva remembers where a drag started, so zooming before it ends would make the view jump.
+    const isPanning = canPan && (event.evt.buttons & 1) === 1;
+    if (point && !draftRef.current && !isPanning) {
       onWheelZoom?.(point, event.evt);
+    }
+  }
+
+  // Konva also drags with the middle button. Only the main button pans; a finger has no button.
+  function handleDragStart(event) {
+    if (event.evt.button) {
+      event.target.stopDrag();
     }
   }
 
   return (
     <div
       aria-label="Drawing canvas"
-      className="relative touch-none overflow-hidden"
+      className={`relative touch-none overflow-hidden ${canPan ? 'cursor-grab select-none active:cursor-grabbing' : ''}`}
       data-testid="canvas-stage"
       style={{ width, height }}
     >
@@ -187,6 +207,9 @@ export default function CanvasStage({
         y={view.y}
         scaleX={view.scale}
         scaleY={view.scale}
+        draggable={canPan}
+        onDragStart={handleDragStart}
+        onDragMove={(event) => onPan?.(event.target.position())}
         onWheel={handleWheel}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}

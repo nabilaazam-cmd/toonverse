@@ -68,7 +68,7 @@ describe('starting state', () => {
       brushOpacity: 1,
       brushColor: '#111111',
     });
-    expect(EDITOR_TOOLS).toEqual(['brush', 'eraser']);
+    expect(EDITOR_TOOLS).toEqual(['brush', 'eraser', 'hand']);
     expect(onChange).not.toHaveBeenCalled();
   });
 
@@ -348,7 +348,7 @@ describe('active layer', () => {
 });
 
 describe('tool settings', () => {
-  it('accepts the brush and the eraser and ignores other tools', () => {
+  it('accepts the brush, the eraser and the hand, and ignores other tools', () => {
     const { result } = renderEditor();
 
     act(() => result.current.setTool('eraser'));
@@ -358,6 +358,9 @@ describe('tool settings', () => {
       act(() => result.current.setTool(tool));
       expect(result.current.tool).toBe('eraser');
     }
+
+    act(() => result.current.setTool('hand'));
+    expect(result.current.tool).toBe('hand');
 
     act(() => result.current.setTool('brush'));
     expect(result.current.tool).toBe('brush');

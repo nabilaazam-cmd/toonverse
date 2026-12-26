@@ -16,6 +16,7 @@ import { createEmptyScene, PANEL_WIDTH, SCENE_FORMAT_VERSION } from './utils/sce
 // Task 6.14: no layer can be added at the layer limit.
 // Task 6.15: the undo and redo buttons and keys use the hook's history.
 // Task 6.16: the wheel and the zoom buttons change the view, never the drawing or its history.
+// Task 6.17: the hand tool and holding Space move the view.
 
 // The real hook, wrapped so the tests can reach what it returned to the editor.
 vi.mock('./useCanvasEditor.js', async (importOriginal) => {
@@ -990,5 +991,160 @@ describe('CanvasEditor zoom', () => {
     show(createEmptyScene({ height: 2400 }));
 
     expect(percentage()).toBe('25%');
+  });
+});
+
+describe('CanvasEditor pan', () => {
+  // As in the zoom tests: the panel is fitted at 50%, at (300, 16).
+  let layoutSpies;
+  beforeEach(() => {
+    const element = HTMLElement.prototype;
+    layoutSpies = [
+      vi.spyOn(element, 'clientWidth', 'get').mockReturnValue(1000),
+      vi.spyOn(element, 'clientHeight', 'get').mockReturnValue(632),
+      vi
+        .spyOn(element, 'getBoundingClientRect')
+        .mockReturnValue({ left: 0, top: 0, width: 1000, height: 632 }),
+    ];
+  });
+  afterEach(() => {
+    layoutSpies.forEach((spy) => spy.mockRestore());
+  });
+
+  const button = (name) => screen.getByRole('button', { name });
+  const isSelected = (name) => button(name).getAttribute('aria-pressed') === 'true';
+  const spaceDown = (target = document.body) => fireEvent.keyDown(target, { key: ' ' });
+  const spaceUp = (target = document.body) => fireEvent.keyUp(target, { key: ' ' });
+  const panelPlace = () => {
+    const { left, top } = screen.getByTestId('canvas-panel').style;
+    return [parseFloat(left), parseFloat(top)];
+  };
+
+  // The pointer starts over the canvas.
+  function renderEditor() {
+    const onChange = vi.fn();
+    const { container } = render(<CanvasEditor scene={createEmptyScene()} onChange={onChange} />);
+    const target = container.querySelector('.konvajs-content');
+    fireEvent.pointerEnter(screen.getByTestId('canvas-viewport'));
+    function mouse(type, x, y) {
+      const at = { clientX: x, clientY: y, button: 0 };
+      fireEvent[`pointer${type}`](target, { ...at, pointerId: 1 });
+      fireEvent[`mouse${type}`](target, at);
+    }
+    return {
+      container,
+      onChange,
+      mouse,
+      drag([x, y], [toX, toY]) {
+        mouse('Down', x, y);
+        mouse('Move', toX, toY);
+        mouse('Up', toX, toY);
+      },
+      wheel: (deltaY, x, y) => fireEvent.wheel(target, { clientX: x, clientY: y, deltaY }),
+    };
+  }
+
+  it('moves the view with the hand tool, without a change, an undo step or a stroke', () => {
+    const { drag, onChange } = renderEditor();
+    fireEvent.click(button('Hand'));
+    expect(isSelected('Hand')).toBe(true);
+
+    drag([500, 300], [560, 250]);
+
+    expect(panelPlace()).toEqual([360, -34]);
+    expect(onChange).not.toHaveBeenCalled();
+    expect(currentEditor().canUndo).toBe(false);
+    expect(isSelected('Hand')).toBe(true);
+  });
+
+  it.each(['Brush', 'Eraser', 'Hand'])('pans while Space is held, and goes back to %s', (name) => {
+    const { drag, onChange } = renderEditor();
+    fireEvent.click(button(name));
+
+    spaceDown();
+    expect(isSelected('Hand')).toBe(true);
+    expect(currentEditor().tool).toBe(name.toLowerCase());
+    drag([500, 300], [560, 250]);
+    spaceUp();
+
+    expect(panelPlace()).toEqual([360, -34]);
+    expect(isSelected(name)).toBe(true);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('stops the pan when Space is released first, and does not draw until a new press', () => {
+    const { mouse, onChange } = renderEditor();
+    spaceDown();
+    mouse('Down', 500, 300);
+    mouse('Move', 560, 300);
+
+    spaceUp();
+    mouse('Move', 600, 300);
+    mouse('Up', 600, 300);
+
+    expect(panelPlace()).toEqual([360, 16]);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('finishes a stroke normally when Space is pressed during it, and pans only after a new press', () => {
+    const { drag, mouse, onChange } = renderEditor();
+    mouse('Down', 400, 116);
+    spaceDown();
+    expect(isSelected('Brush')).toBe(true);
+    mouse('Move', 450, 116);
+    mouse('Up', 450, 116);
+    expect(onChange.mock.calls[0][0].layers[0].shapes[0].points).toEqual([200, 200, 300, 200]);
+    expect(panelPlace()).toEqual([300, 16]);
+
+    // Still the same press of Space: the brush draws.
+    drag([400, 200], [450, 200]);
+    expect(onChange).toHaveBeenCalledTimes(2);
+
+    spaceUp();
+    spaceDown();
+    drag([400, 200], [450, 200]);
+    expect(onChange).toHaveBeenCalledTimes(2);
+    expect(panelPlace()).toEqual([350, 16]);
+  });
+
+  it('leaves Space to the buttons while the pointer is not over the canvas', () => {
+    renderEditor();
+    fireEvent.pointerLeave(screen.getByTestId('canvas-viewport'));
+
+    // fireEvent returns true when nothing stopped the browser's own action.
+    expect(spaceDown(button('Eraser'))).toBe(true);
+    expect(isSelected('Hand')).toBe(false);
+    expect(spaceUp(button('Eraser'))).toBe(true);
+  });
+
+  it('has no limit, and Fit brings the panel back', () => {
+    const { drag } = renderEditor();
+    fireEvent.click(button('Hand'));
+    drag([10, 10], [990, 620]);
+    drag([10, 10], [990, 620]);
+    expect(panelPlace()).toEqual([2260, 1236]);
+
+    fireEvent.click(button('Fit'));
+
+    expect(panelPlace()).toEqual([300, 16]);
+  });
+
+  it('draws under the pointer after panning and zooming, and undo leaves the view alone', () => {
+    const { container, drag, onChange, wheel } = renderEditor();
+    spaceDown();
+    drag([500, 300], [560, 250]);
+    spaceUp();
+    // At 50% and (360, -34), this is the panel's point (200, 300). It stays there while zooming.
+    wheel(-200, 460, 116);
+
+    drawStroke(container, [[460, 116]]);
+    const [x, y] = onChange.mock.calls[0][0].layers[0].shapes[0].points;
+    expect(x).toBeCloseTo(200, 6);
+    expect(y).toBeCloseTo(300, 6);
+
+    const place = panelPlace();
+    fireEvent.click(button('Undo'));
+    expect(currentEditor().scene.layers[0].shapes).toHaveLength(0);
+    expect(panelPlace()).toEqual(place);
   });
 });

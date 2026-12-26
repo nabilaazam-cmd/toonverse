@@ -9,6 +9,7 @@ import CanvasStage from './CanvasStage.jsx';
 // Task 6.9: drawing with the brush, using simulated pointer events on Konva's drawing area.
 // Task 6.11: the eraser, which draws through the same pointer events.
 // Task 6.16: the panel's place in the viewing area, the wheel, and drawing at any zoom.
+// Task 6.17: dragging the stage with the hand tool.
 
 // jsdom has no 2D canvas drawing, and Konva needs a canvas context. For these tests only, every
 // canvas gets a stand-in context that accepts any setting and does nothing when drawn on.
@@ -774,5 +775,162 @@ describe('CanvasStage zoom', () => {
 
     turn();
     expect(onWheelZoom).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('CanvasStage pan', () => {
+  const VIEW = { scale: 0.5, x: 300, y: 100 };
+
+  // Renders a stage with the hand tool whose view follows onPan, as in the editor. A browser sends a
+  // pointer event and a mouse event for every mouse action, and so does mouse(type, x, y).
+  function renderPan(props = {}) {
+    const onPan = vi.fn();
+    const onWheelZoom = vi.fn();
+    const stage = renderDrawing({ tool: 'hand', view: VIEW, onPan, onWheelZoom, ...props });
+    onPan.mockImplementation((place) => stage.update({ view: { scale: 0.5, ...place } }));
+    const target = document.querySelector('.konvajs-content');
+    return {
+      ...stage,
+      onPan,
+      onWheelZoom,
+      mouse(type, x, y, options = {}) {
+        stage.pointer(`pointer${type}`, x, y, options);
+        fireEvent[`mouse${type}`](target, { clientX: x, clientY: y, button: 0, ...options });
+      },
+      wheel: (options = {}) =>
+        fireEvent.wheel(target, { clientX: 400, clientY: 200, deltaY: -100, ...options }),
+    };
+  }
+
+  it('moves the stage and the white panel together, and draws nothing', () => {
+    const { onPan, onStrokeEnd, mouse } = renderPan();
+
+    mouse('Down', 400, 200);
+    mouse('Move', 450, 180);
+    mouse('Move', 380, 260);
+    mouse('Up', 380, 260);
+
+    expect(onPan.mock.calls).toEqual([[{ x: 350, y: 80 }], [{ x: 280, y: 160 }]]);
+    expect(renderedStage().position()).toEqual({ x: 280, y: 160 });
+    const { left, top } = document.querySelector('[data-testid="canvas-panel"]').style;
+    expect([left, top]).toEqual(['280px', '160px']);
+    expect(drawnLines()).toHaveLength(0);
+    expect(onStrokeEnd).not.toHaveBeenCalled();
+
+    mouse('Move', 500, 300);
+    expect(onPan).toHaveBeenCalledTimes(2);
+  });
+
+  it('can start beside the panel, and does not need a layer that can be drawn on', () => {
+    const { onPan, mouse } = renderPan({
+      scene: makeScene([makeLayer('layer-a', { locked: true })]),
+    });
+
+    mouse('Down', 10, 10);
+    mouse('Move', 30, 50);
+    mouse('Up', 30, 50);
+
+    expect(onPan).toHaveBeenLastCalledWith({ x: 320, y: 140 });
+  });
+
+  it('goes on outside the viewing area', () => {
+    const { onPan, mouse, pointer } = renderPan();
+    mouse('Down', 400, 200);
+    mouse('Move', 450, 200);
+
+    pointer('pointerLeave', 900, 200);
+    fireEvent.mouseMove(document.body, { clientX: 1400, clientY: 200 });
+    fireEvent.mouseUp(document.body, { clientX: 1400, clientY: 200 });
+    fireEvent.mouseMove(document.body, { clientX: 1500, clientY: 200 });
+
+    expect(onPan).toHaveBeenCalledTimes(2);
+    expect(onPan).toHaveBeenLastCalledWith({ x: 1300, y: 100 });
+  });
+
+  it('does not count a click as a pan', () => {
+    const { onPan, mouse } = renderPan();
+
+    mouse('Down', 400, 200);
+    mouse('Up', 400, 200);
+
+    expect(onPan).not.toHaveBeenCalled();
+  });
+
+  it.each([1, 2])('ignores mouse button %i', (button) => {
+    const { onPan, mouse } = renderPan();
+
+    mouse('Down', 400, 200, { button });
+    mouse('Move', 450, 200, { button });
+    mouse('Move', 480, 200, { button });
+    mouse('Up', 480, 200, { button });
+
+    expect(onPan).not.toHaveBeenCalled();
+    expect(renderedStage().position()).toEqual({ x: 300, y: 100 });
+  });
+
+  it.each(['brush', 'eraser'])('does not move with the %s', (tool) => {
+    const { onPan, onStrokeEnd, mouse } = renderPan({ tool });
+
+    mouse('Down', 400, 200);
+    mouse('Move', 450, 200);
+    mouse('Up', 450, 200);
+
+    expect(onPan).not.toHaveBeenCalled();
+    expect(onStrokeEnd).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops when the tool changes, and draws only after a new press', () => {
+    const { onPan, onStrokeEnd, mouse, update } = renderPan();
+    mouse('Down', 400, 200);
+    mouse('Move', 450, 200);
+
+    update({ tool: 'brush' });
+    mouse('Move', 500, 200);
+    mouse('Up', 500, 200);
+    expect(onPan).toHaveBeenCalledTimes(1);
+    expect(onStrokeEnd).not.toHaveBeenCalled();
+
+    // The panel is at (350, 100) now, at 50%.
+    mouse('Down', 400, 200);
+    mouse('Up', 400, 200);
+    expect(onStrokeEnd.mock.calls[0][1].points).toEqual([100, 200, 100, 200]);
+  });
+
+  it('does not zoom while the button is down, but still stops the page from scrolling', () => {
+    const { onWheelZoom, mouse, wheel } = renderPan();
+
+    mouse('Down', 400, 200);
+    expect(wheel({ buttons: 1 })).toBe(false);
+    mouse('Move', 450, 200);
+    expect(wheel({ buttons: 1 })).toBe(false);
+    expect(onWheelZoom).not.toHaveBeenCalled();
+    mouse('Up', 450, 200);
+
+    wheel();
+    expect(onWheelZoom).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows a hand as the mouse cursor only while it can pan', () => {
+    const { update } = renderPan();
+    const cursors = () =>
+      document.querySelector('[data-testid="canvas-stage"]').className.match(/\S*cursor-\S+/g);
+    expect(cursors()).toEqual(['cursor-grab', 'active:cursor-grabbing']);
+
+    update({ tool: 'brush' });
+    expect(cursors()).toBeNull();
+  });
+
+  it('says when a stroke starts and ends, also when the stroke is dropped', () => {
+    const onDrawingChange = vi.fn();
+    const { onStrokeEnd, pointer, update } = renderDrawing({ onDrawingChange });
+    pointer('pointerDown', 10, 10);
+    pointer('pointerMove', 20, 20);
+    expect(onDrawingChange.mock.calls).toEqual([[true]]);
+
+    update({ scene: makeScene([makeLayer('layer-a', { locked: true })]) });
+    pointer('pointerUp', 20, 20);
+
+    expect(onDrawingChange.mock.calls).toEqual([[true], [false]]);
+    expect(onStrokeEnd).not.toHaveBeenCalled();
   });
 });

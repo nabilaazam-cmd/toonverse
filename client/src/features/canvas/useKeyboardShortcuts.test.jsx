@@ -1,9 +1,10 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import useKeyboardShortcuts from './useKeyboardShortcuts.js';
+import useKeyboardShortcuts, { useSpaceHeld } from './useKeyboardShortcuts.js';
 
 // Task 6.15: the keys, and where they do nothing. The connection to the editor's history is tested in
 // CanvasEditor.test.jsx.
+// Task 6.17: holding Space.
 
 function Page({ onUndo, onRedo, children }) {
   useKeyboardShortcuts({ onUndo, onRedo });
@@ -153,5 +154,132 @@ describe('useKeyboardShortcuts places', () => {
     press('y');
 
     expect(calls()).toEqual([0, 0]);
+  });
+});
+
+describe('useSpaceHeld', () => {
+  function SpacePage({ isOverCanvas = true, isDrawing = false, children = null }) {
+    const isHeld = useSpaceHeld({ isOverCanvas, isDrawing });
+    return (
+      <>
+        <output>{isHeld ? 'held' : 'not held'}</output>
+        {children}
+      </>
+    );
+  }
+
+  const isHeld = () => screen.getByRole('status').textContent === 'held';
+
+  // Both return whether the browser's own action was stopped.
+  const down = (options = {}, target = document.body) =>
+    !fireEvent.keyDown(target, { key: ' ', ...options });
+  const up = (target = document.body) => !fireEvent.keyUp(target, { key: ' ' });
+
+  it('is held from the press to the release, through repeats', () => {
+    render(<SpacePage />);
+    expect(isHeld()).toBe(false);
+
+    expect(down()).toBe(true);
+    expect(down({ repeat: true })).toBe(true);
+    expect(isHeld()).toBe(true);
+
+    expect(up()).toBe(true);
+    expect(isHeld()).toBe(false);
+  });
+
+  it('leaves Space alone while the pointer is not over the canvas, also when it gets there later', () => {
+    const { rerender } = render(<SpacePage isOverCanvas={false} />);
+    expect(down()).toBe(false);
+
+    rerender(<SpacePage isOverCanvas />);
+
+    expect(down({ repeat: true })).toBe(false);
+    expect(isHeld()).toBe(false);
+    expect(up()).toBe(false);
+  });
+
+  it('stays held when the pointer leaves the canvas', () => {
+    const { rerender } = render(<SpacePage />);
+    down();
+
+    rerender(<SpacePage isOverCanvas={false} />);
+    expect(isHeld()).toBe(true);
+
+    expect(up()).toBe(true);
+    expect(isHeld()).toBe(false);
+  });
+
+  it('takes Space from a focused button only over the canvas', () => {
+    const button = <button type="button">Eraser</button>;
+    const { rerender } = render(<SpacePage>{button}</SpacePage>);
+    const press = () => [down({}, screen.getByRole('button')), up(screen.getByRole('button'))];
+
+    expect(press()).toEqual([true, true]);
+    rerender(<SpacePage isOverCanvas={false}>{button}</SpacePage>);
+    expect(press()).toEqual([false, false]);
+  });
+
+  it('does not count a press during a stroke, not even after the stroke', () => {
+    const { rerender } = render(<SpacePage isDrawing />);
+    // The page must still not scroll.
+    expect(down()).toBe(true);
+    expect(isHeld()).toBe(false);
+
+    rerender(<SpacePage />);
+    expect(down({ repeat: true })).toBe(true);
+    expect(isHeld()).toBe(false);
+
+    up();
+    down();
+    expect(isHeld()).toBe(true);
+  });
+
+  it('is released when the window loses the focus, until a new press', () => {
+    render(<SpacePage />);
+    down();
+
+    fireEvent.blur(window);
+    expect(isHeld()).toBe(false);
+    down({ repeat: true });
+    expect(isHeld()).toBe(false);
+
+    down();
+    expect(isHeld()).toBe(true);
+  });
+
+  it.each([
+    ['a text input', <input key="field" data-testid="field" />],
+    ['a textarea', <textarea key="field" data-testid="field" />],
+    [
+      'an open dialog',
+      <div key="field" aria-modal="true" role="dialog">
+        <button type="button" data-testid="field" />
+      </div>,
+    ],
+  ])('leaves Space to %s', (_name, field) => {
+    render(<SpacePage>{field}</SpacePage>);
+
+    expect(down({}, screen.getByTestId('field'))).toBe(false);
+
+    expect(isHeld()).toBe(false);
+  });
+
+  it.each([
+    ['another key', { key: 'a' }],
+    ['Ctrl+Space', { ctrlKey: true }],
+    ['Alt+Space', { altKey: true }],
+    ['Cmd+Space', { metaKey: true }],
+  ])('ignores %s', (_name, options) => {
+    render(<SpacePage />);
+
+    expect(down(options)).toBe(false);
+
+    expect(isHeld()).toBe(false);
+  });
+
+  it('stops listening when the editor is gone', () => {
+    render(<SpacePage />).unmount();
+
+    expect(down()).toBe(false);
   });
 });

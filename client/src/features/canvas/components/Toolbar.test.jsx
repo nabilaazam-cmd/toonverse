@@ -7,6 +7,7 @@ import Toolbar from './Toolbar.jsx';
 // Task 6.11: the eraser button.
 // Task 6.12: the colour picker, whose own tests are in ColorPicker.test.jsx.
 // Task 6.15: the undo and redo buttons.
+// Task 6.17: the hand button.
 
 function renderToolbar(props = {}) {
   const handlers = {
@@ -34,6 +35,7 @@ function renderToolbar(props = {}) {
 
 const brushButton = () => screen.getByRole('button', { name: 'Brush' });
 const eraserButton = () => screen.getByRole('button', { name: 'Eraser' });
+const handButton = () => screen.getByRole('button', { name: 'Hand' });
 const undoButton = () => screen.getByRole('button', { name: 'Undo' });
 const redoButton = () => screen.getByRole('button', { name: 'Redo' });
 const sizeSlider = () => screen.getByRole('slider', { name: 'Size' });
@@ -48,6 +50,7 @@ describe('Toolbar', () => {
     expect(screen.getAllByRole('button')).toEqual([
       brushButton(),
       eraserButton(),
+      handButton(),
       ...presets.getAllByRole('button'),
       undoButton(),
       redoButton(),
@@ -74,28 +77,35 @@ describe('Toolbar', () => {
     expect(onToolChange).not.toHaveBeenCalled();
   });
 
-  it('shows only the active tool as selected, with the same look for both tools', () => {
+  it('shows only the active tool as selected, with the same look for every tool', () => {
     const { update } = renderToolbar();
     const pressed = () =>
-      [brushButton(), eraserButton()].map((button) => button.getAttribute('aria-pressed'));
+      [brushButton(), eraserButton(), handButton()].map((button) =>
+        button.getAttribute('aria-pressed'),
+      );
     const selectedLook = brushButton().className;
     const otherLook = eraserButton().className;
-    expect(pressed()).toEqual(['true', 'false']);
+    expect(pressed()).toEqual(['true', 'false', 'false']);
     expect(otherLook).not.toBe(selectedLook);
 
     update({ tool: 'eraser' });
-    expect(pressed()).toEqual(['false', 'true']);
+    expect(pressed()).toEqual(['false', 'true', 'false']);
     expect(eraserButton().className).toBe(selectedLook);
     expect(brushButton().className).toBe(otherLook);
+
+    update({ tool: 'hand' });
+    expect(pressed()).toEqual(['false', 'false', 'true']);
+    expect(handButton().className).toBe(selectedLook);
   });
 
   it('reports the tool whose button is clicked', () => {
     const { onToolChange } = renderToolbar();
 
     fireEvent.click(eraserButton());
+    fireEvent.click(handButton());
     fireEvent.click(brushButton());
 
-    expect(onToolChange.mock.calls).toEqual([['eraser'], ['brush']]);
+    expect(onToolChange.mock.calls).toEqual([['eraser'], ['hand'], ['brush']]);
   });
 
   it('has sliders from 1 to 100 in whole steps', () => {
