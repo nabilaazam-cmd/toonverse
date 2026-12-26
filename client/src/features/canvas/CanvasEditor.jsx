@@ -14,7 +14,7 @@ import {
 } from './state/sceneReducer.js';
 import { FREE_LIMITS } from '../premium/limits.js';
 import useCanvasEditor from './useCanvasEditor.js';
-import useKeyboardShortcuts from './useKeyboardShortcuts.js';
+import useKeyboardShortcuts, { useSpaceHeld } from './useKeyboardShortcuts.js';
 import useZoomPan from './useZoomPan.js';
 import { addRecentColor } from './utils/colors.js';
 
@@ -39,6 +39,9 @@ import { addRecentColor } from './utils/colors.js';
 // The drawing is seen through a viewing area of a fixed height, as wide as there is room for. The mouse
 // wheel and the buttons below it zoom inside that area (6.16); undo leaves the zoom alone.
 //
+// The hand tool, or holding Space over the viewing area, moves the drawing instead of drawing (6.17).
+// Space never changes the chosen tool: the hand only takes its place until Space is released.
+//
 // The layers panel is beside the viewing area on wide screens and below it on narrow ones.
 export default function CanvasEditor({ scene, onChange }) {
   const editor = useCanvasEditor({ scene, onChange });
@@ -51,6 +54,11 @@ export default function CanvasEditor({ scene, onChange }) {
   const { maxLayers } = FREE_LIMITS;
 
   useKeyboardShortcuts({ onUndo: editor.undo, onRedo: editor.redo });
+
+  const [isOverCanvas, setIsOverCanvas] = useState(false);
+  const [isDrawing, setIsDrawing] = useState(false);
+  const isSpaceHeld = useSpaceHeld({ isOverCanvas, isDrawing });
+  const tool = isSpaceHeld ? 'hand' : editor.tool;
 
   function handleStrokeEnd(layerId, stroke) {
     editor.dispatch(addShape(layerId, stroke));
@@ -90,7 +98,7 @@ export default function CanvasEditor({ scene, onChange }) {
   return (
     <section aria-label="Canvas editor" className="flex min-w-0 flex-col gap-3">
       <Toolbar
-        tool={editor.tool}
+        tool={tool}
         onToolChange={editor.setTool}
         brushSize={editor.brushSize}
         onBrushSizeChange={editor.setBrushSize}
@@ -109,22 +117,26 @@ export default function CanvasEditor({ scene, onChange }) {
           <div
             ref={viewportRef}
             data-testid="canvas-viewport"
+            onPointerEnter={() => setIsOverCanvas(true)}
+            onPointerLeave={() => setIsOverCanvas(false)}
             className="h-[70vh] min-h-80 overflow-hidden rounded-lg border border-[#EAD8CD] bg-[#F3E7DF]"
           >
             <CanvasStage
               scene={editor.scene}
               activeLayerId={editor.activeLayerId}
-              tool={editor.tool}
+              tool={tool}
               brush={{
                 color: editor.brushColor,
                 size: editor.brushSize,
                 opacity: editor.brushOpacity,
               }}
               onStrokeEnd={handleStrokeEnd}
+              onDrawingChange={setIsDrawing}
               width={area.width}
               height={area.height}
               view={view}
               onWheelZoom={zoom.zoomByWheel}
+              onPan={zoom.panTo}
             />
           </div>
           <ZoomControls

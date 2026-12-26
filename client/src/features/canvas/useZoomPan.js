@@ -1,13 +1,16 @@
 import { useCallback, useState } from 'react';
 
-// Zoom for the canvas editor (Task 6.16). Task 6.17 adds panning here.
+// Zoom (Task 6.16) and pan (Task 6.17) for the canvas editor.
 //
 // The drawing is looked at through a viewing area of a fixed size. The view says how the panel lies in
 // that area: { scale, x, y }, where x and y are the panel's top left corner in the area. The view is
 // editor-only: it is never in the scene or the undo/redo history (docs/data-model.md).
 //
-// Until the user zooms, the whole panel is shown ("Fit"), also when the window changes size. Fit is
-// worked out again on every render instead of being stored, so it is always right for the current size.
+// Until the user zooms or pans, the whole panel is shown ("Fit"), also when the window changes size.
+// Fit is worked out again on every render instead of being stored, so it is always right for the
+// current size.
+//
+// Panning has no limit: the panel can be moved completely out of the area, and Fit brings it back.
 
 // The limits for zooming by hand. Fit may go below the smallest one, to show all of a tall panel.
 export const MIN_ZOOM = 0.25;
@@ -87,7 +90,7 @@ export default function useZoomPan({ panelWidth, panelHeight }) {
   // The viewing area's size, or null when it has none yet (or never, as in the tests' jsdom). The
   // area is then as large as the panel, at 100%.
   const [measured, setMeasured] = useState(null);
-  // The view the user zoomed to, or null while the panel is fitted.
+  // The view the user zoomed or panned to, or null while the panel is fitted.
   const [chosenView, setChosenView] = useState(null);
   const [panel, setPanel] = useState({ width: panelWidth, height: panelHeight });
 
@@ -143,6 +146,10 @@ export default function useZoomPan({ panelWidth, panelHeight }) {
     },
     zoomIn: () => zoomStep(1),
     zoomOut: () => zoomStep(-1),
+    // Moves the panel's top left corner to a place in the viewing area. The zoom stays the same.
+    panTo({ x, y }) {
+      setChosenView((previous) => ({ scale: (previous ?? fitted).scale, x, y }));
+    },
     fit: () => setChosenView(null),
   };
 }

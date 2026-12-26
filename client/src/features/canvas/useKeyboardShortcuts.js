@@ -1,6 +1,7 @@
-import { useEffect, useEffectEvent } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 
 // The canvas editor's keyboard shortcuts (Task 6.15): Ctrl+Z undoes, and Ctrl+Shift+Z or Ctrl+Y redoes.
+// Holding Space (Task 6.17) is in useSpaceHeld, below.
 //
 // They work wherever the focus is on the page, because clicking on the drawing leaves the focus
 // nowhere in particular. There are two exceptions:
@@ -46,15 +47,20 @@ function shortcutFor({ key, ctrlKey, shiftKey, altKey, metaKey }) {
   return letter === 'y' && !shiftKey ? 'redo' : null;
 }
 
+// Whether a key pressed here belongs to something else: a text field, an open dialog, or whatever has
+// already handled it.
+function isKeyTaken(event) {
+  return (
+    event.defaultPrevented ||
+    isTextField(event.target) ||
+    Boolean(document.querySelector('[aria-modal="true"]'))
+  );
+}
+
 export default function useKeyboardShortcuts({ onUndo, onRedo }) {
   const handleKeyDown = useEffectEvent((event) => {
     const shortcut = shortcutFor(event);
-    if (
-      !shortcut ||
-      event.defaultPrevented ||
-      isTextField(event.target) ||
-      document.querySelector('[aria-modal="true"]')
-    ) {
+    if (!shortcut || isKeyTaken(event)) {
       return;
     }
     event.preventDefault();
@@ -70,4 +76,64 @@ export default function useKeyboardShortcuts({ onUndo, onRedo }) {
     document.addEventListener('keydown', listener);
     return () => document.removeEventListener('keydown', listener);
   }, []);
+}
+
+// Whether Space is held down to pan (Task 6.17).
+//
+// Only a press that starts while the pointer is over the canvas counts. Anywhere else Space keeps its
+// normal job, such as pressing the focused button. Over the canvas that job is stopped until the key
+// is released: a click on Eraser leaves the focus on its button, and Space would press it again.
+//
+// A press during a stroke does not pan, not even after the stroke: that takes a new press.
+export function useSpaceHeld({ isOverCanvas, isDrawing }) {
+  const [isHeld, setIsHeld] = useState(false);
+  // Whether the current press started over the canvas, so that its repeats and its release are ours.
+  const isOurPress = useRef(false);
+
+  function release() {
+    isOurPress.current = false;
+    setIsHeld(false);
+  }
+
+  const handleKeyDown = useEffectEvent((event) => {
+    if (event.key !== ' ') {
+      return;
+    }
+    // A key that is held down sends more keydown events, marked as repeats.
+    if (!event.repeat) {
+      const hasModifier = event.ctrlKey || event.altKey || event.metaKey;
+      isOurPress.current = isOverCanvas && !hasModifier && !isKeyTaken(event);
+      setIsHeld(isOurPress.current && !isDrawing);
+    }
+    if (isOurPress.current) {
+      event.preventDefault();
+    }
+  });
+
+  const handleKeyUp = useEffectEvent((event) => {
+    if (event.key === ' ' && isOurPress.current) {
+      // Some browsers press a focused button on release.
+      event.preventDefault();
+      release();
+    }
+  });
+
+  // When the window loses the focus, the release of the key goes to another window.
+  const handleBlur = useEffectEvent(release);
+
+  useEffect(() => {
+    const keyDown = (event) => handleKeyDown(event);
+    const keyUp = (event) => handleKeyUp(event);
+    const blur = () => handleBlur();
+    document.addEventListener('keydown', keyDown);
+    document.addEventListener('keyup', keyUp);
+    window.addEventListener('blur', blur);
+    return () => {
+      document.removeEventListener('keydown', keyDown);
+      document.removeEventListener('keyup', keyUp);
+      window.removeEventListener('blur', blur);
+    };
+  }, []);
+
+  return isHeld;
 }

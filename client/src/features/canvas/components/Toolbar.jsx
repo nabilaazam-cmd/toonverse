@@ -12,11 +12,13 @@ import ColorPicker from './ColorPicker.jsx';
 //
 // The brush and the eraser (6.11) share the size and opacity. The colour picker (6.12) is for the
 // brush; choosing a colour does not change the tool. The undo and redo buttons (6.15) are at the end.
-// The hand tool (6.17) comes later. The bar wraps onto more rows when there is little room.
+// The hand (6.17) moves the view instead of drawing. The editor also shows it as selected while Space
+// is held down. The bar wraps onto more rows when there is little room.
 
 const TOOLS = [
   { id: 'brush', label: 'Brush' },
   { id: 'eraser', label: 'Eraser' },
+  { id: 'hand', label: 'Hand', title: 'Hand (hold Space over the drawing)' },
 ];
 
 const MIN_OPACITY_PERCENT = 1;
@@ -101,10 +103,11 @@ export default function Toolbar({
       aria-label="Drawing tools"
       className="flex flex-wrap items-center gap-x-6 gap-y-3 rounded-lg border border-[#EAD8CD] bg-[#FFFAF6] px-4 py-3"
     >
-      {TOOLS.map(({ id, label }) => (
+      {TOOLS.map(({ id, label, title }) => (
         <button
           key={id}
           type="button"
+          title={title}
           aria-pressed={tool === id}
           onClick={() => onToolChange(id)}
           className={`${TOOL_BUTTON} ${tool === id ? TOOL_SELECTED : TOOL_NOT_SELECTED}`}
