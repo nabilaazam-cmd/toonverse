@@ -41,6 +41,7 @@ function currentEditor() {
 // When Konva creates its first shape it fills a small test canvas with rgb(40, 40, 40) and reads
 // it back, to detect browsers that add noise to canvas pixels; the stand-in returns those pixels.
 function fakeImageData(x, y, width = 1, height = 1) {
+  if (width === 1 && height === 1) return { data: new Uint8ClampedArray(4) };
   const data = new Uint8ClampedArray(width * height * 4);
   for (let index = 0; index < data.length; index += 4) {
     data.set([40, 40, 40, 255], index);
