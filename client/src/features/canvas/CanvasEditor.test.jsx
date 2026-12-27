@@ -17,6 +17,7 @@ import { createEmptyScene, PANEL_WIDTH, SCENE_FORMAT_VERSION } from './utils/sce
 // Task 6.15: the undo and redo buttons and keys use the hook's history.
 // Task 6.16: the wheel and the zoom buttons change the view, never the drawing or its history.
 // Task 6.17: the hand tool and holding Space move the view.
+// Task 6.18: strokes start under the pointer at any zoom, also after panning.
 
 // The real hook, wrapped so the tests can reach what it returned to the editor.
 vi.mock('./useCanvasEditor.js', async (importOriginal) => {
@@ -1146,5 +1147,41 @@ describe('CanvasEditor pan', () => {
     fireEvent.click(button('Undo'));
     expect(currentEditor().scene.layers[0].shapes).toHaveLength(0);
     expect(panelPlace()).toEqual(place);
+  });
+
+  // The zoom buttons keep the middle of the viewing area, (500, 316), at the panel's middle, (400, 600).
+  // After the pan, that point of the panel is at (560, 266), at any zoom.
+  it.each([
+    ['Brush', 50, 0],
+    ['Brush', 100, 2],
+    ['Brush', 300, 5],
+    ['Eraser', 50, 0],
+    ['Eraser', 100, 2],
+    ['Eraser', 300, 5],
+  ])('%s: after panning, starts exactly under the pointer at zoom %i', (name, percent, zoomIns) => {
+    const { container, drag, onChange } = renderEditor();
+    for (let press = 0; press < zoomIns; press += 1) {
+      fireEvent.click(button('Zoom in'));
+    }
+    const zoom = within(screen.getByRole('group', { name: 'Zoom' }));
+    expect(zoom.getByText(`${percent}%`)).toBeTruthy();
+    fireEvent.click(button('Hand'));
+    drag([500, 300], [560, 250]);
+    fireEvent.click(button(name));
+
+    drawStroke(container, [
+      [560, 266],
+      [580, 246],
+    ]);
+
+    const [stroke] = onChange.mock.calls[0][0].layers[0].shapes;
+    expect(stroke.tool).toBe(name.toLowerCase());
+    // How far a stored point is from the pointer on the screen, in pixels.
+    const scale = percent / 100;
+    const [x1, y1, x2, y2] = stroke.points;
+    expect(Math.hypot(x1 - 400, y1 - 600) * scale).toBeLessThanOrEqual(0.02);
+    expect(
+      Math.hypot(x2 - (400 + 20 / scale), y2 - (600 - 20 / scale)) * scale,
+    ).toBeLessThanOrEqual(0.02);
   });
 });
