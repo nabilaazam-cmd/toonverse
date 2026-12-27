@@ -1,6 +1,6 @@
 import Konva from 'konva';
 import { fireEvent, render } from '@testing-library/react';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import CanvasStage from './CanvasStage.jsx';
 
 // Task 6.8: the stage draws the scene: one Konva layer per visible scene layer, and each stroke as
@@ -10,6 +10,7 @@ import CanvasStage from './CanvasStage.jsx';
 // Task 6.11: the eraser, which draws through the same pointer events.
 // Task 6.16: the panel's place in the viewing area, the wheel, and drawing at any zoom.
 // Task 6.17: dragging the stage with the hand tool.
+// Task 6.18: the stage's size and place on scaled displays, so that the ink is under the pointer.
 
 // jsdom has no 2D canvas drawing, and Konva needs a canvas context. For these tests only, every
 // canvas gets a stand-in context that accepts any setting and does nothing when drawn on.
@@ -426,17 +427,17 @@ describe('CanvasStage drawing', () => {
     expect(first.id).not.toBe(second.id);
   });
 
-  it('stores a tap as the same point twice and draws it a hair longer, as a dot', () => {
+  it('stores a tap as the same point twice and draws it as a very short line around it, a dot', () => {
     const { onStrokeEnd, pointer, update } = renderDrawing();
 
     pointer('pointerDown', 10, 15);
-    expect(drawnLines()[0].points()).toEqual([10, 15, 10.01, 15]);
+    expect(drawnLines()[0].points()).toEqual([9.995, 15, 10.005, 15]);
     pointer('pointerUp', 10, 15);
 
     const [, stroke] = onStrokeEnd.mock.calls[0];
     expect(stroke.points).toEqual([10, 15, 10, 15]);
     update({ scene: makeScene([makeLayer('layer-a', { shapes: [stroke] })]) });
-    expect(drawnLines()[0].points()).toEqual([10, 15, 10.01, 15]);
+    expect(drawnLines()[0].points()).toEqual([9.995, 15, 10.005, 15]);
   });
 
   it('draws any stroke whose points are all the same as a dot', () => {
@@ -448,8 +449,8 @@ describe('CanvasStage drawing', () => {
     render(<CanvasStage scene={makeScene([makeLayer('layer-a', { shapes })])} />);
 
     expect(drawnLines().map((line) => line.points())).toEqual([
-      [5, 5, 5.01, 5],
-      [5, 5, 5.01, 5],
+      [4.995, 5, 5.005, 5],
+      [4.995, 5, 5.005, 5],
       [5, 5, 5, 6],
     ]);
   });
@@ -932,5 +933,146 @@ describe('CanvasStage pan', () => {
 
     expect(onDrawingChange.mock.calls).toEqual([[true], [false]]);
     expect(onStrokeEnd).not.toHaveBeenCalled();
+  });
+});
+
+// jsdom paints nothing, so where the ink really appears was measured in the browser. These tests check
+// what that depends on: a canvas that is not stretched and starts on a whole screen pixel.
+describe('CanvasStage on scaled displays', () => {
+  const stageBox = () => document.querySelector('[data-testid="canvas-stage"]');
+
+  describe('size', () => {
+    const { pixelRatio } = Konva;
+    afterEach(() => {
+      Konva.pixelRatio = pixelRatio;
+    });
+
+    it.each([
+      // scaling, the viewing area, and the stage that needs whole screen pixels
+      [1, [807, 629], [807, 629]],
+      [1.25, [806, 628], [808, 628]],
+      [1.25, [807, 629], [808, 632]],
+      [1.25, [809, 633], [812, 636]],
+      [1.5, [806, 628], [806, 628]],
+      [1.5, [807, 629], [808, 630]],
+      [1.75, [807, 629], [808, 632]],
+      [2, [807, 629], [807, 629]],
+      // The browser's own zoom at 110%.
+      [1.1, [807, 629], [810, 630]],
+    ])('at %s, a %j area gets a %j stage', (ratio, [width, height], size) => {
+      Konva.pixelRatio = ratio;
+      render(
+        <CanvasStage scene={makeScene([makeLayer('layer-a')])} width={width} height={height} />,
+      );
+      const stage = renderedStage();
+      const canvas = stage.getLayers()[0].getCanvas();
+
+      expect([stage.width(), stage.height()]).toEqual(size);
+      expect(canvas.getWidth() / ratio).toBeCloseTo(size[0], 6);
+      expect(canvas.getHeight() / ratio).toBeCloseTo(size[1], 6);
+      // The element around it keeps the area's size and hides the rest.
+      expect(stageBox().style.width).toBe(`${width}px`);
+      expect(stageBox().style.height).toBe(`${height}px`);
+      expect(stageBox().classList).toContain('overflow-hidden');
+    });
+
+    it('uses the best size nearby when none is exact', () => {
+      Konva.pixelRatio = 1.0123;
+      render(<CanvasStage scene={makeScene([makeLayer('layer-a')])} width={810} height={600} />);
+
+      const width = renderedStage().width();
+
+      // 810 pixels need 819.96 screen pixels, which would lose almost a whole one.
+      expect(width).toBeGreaterThan(810);
+      expect(width).toBeLessThanOrEqual(850);
+      expect((width * 1.0123) % 1).toBeLessThan(0.02);
+    });
+  });
+
+  describe('place', () => {
+    let rectSpy;
+    let own;
+    afterEach(() => {
+      rectSpy.mockRestore();
+      vi.unstubAllGlobals();
+    });
+
+    const moved = (side) => parseFloat(stageBox().style[side]) || 0;
+    const place = () => ({ left: own.left + moved('left'), top: own.top + moved('top') });
+
+    // The stage's element is at own.left and own.top on the page, plus what it was moved by.
+    function renderAt(ratio, left, top, props) {
+      own = { left, top };
+      vi.stubGlobal('devicePixelRatio', ratio);
+      rectSpy = vi
+        .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+        .mockImplementation(() => ({ ...place(), width: 0, height: 0 }));
+      return renderDrawing(props);
+    }
+
+    function expectOnScreenPixel(ratio) {
+      for (const position of Object.values(place())) {
+        expect(Math.abs(position * ratio - Math.round(position * ratio))).toBeLessThan(0.02);
+      }
+      // Half a screen pixel, and the browser's rounding.
+      expect(Math.abs(moved('left') * ratio)).toBeLessThan(0.52);
+      expect(Math.abs(moved('top') * ratio)).toBeLessThan(0.52);
+    }
+
+    it.each([1, 1.25, 1.5, 2])('starts on a whole screen pixel at %s after a press', (ratio) => {
+      const { onStrokeEnd, pointer } = renderAt(ratio, 13.390625, 139.59375);
+
+      pointer('pointerDown', 113, 239);
+      pointer('pointerUp', 113, 239);
+
+      expectOnScreenPixel(ratio);
+      // The stroke starts at the pointer's place on the panel, which has moved along.
+      const { left, top } = place();
+      const [x, y] = onStrokeEnd.mock.calls[0][1].points;
+      expect(x).toBeCloseTo(113 - left, 10);
+      expect(y).toBeCloseTo(239 - top, 10);
+    });
+
+    it('stays where it is when it already starts on a whole screen pixel', () => {
+      const { pointer } = renderAt(1.25, 12.8, 138.4);
+
+      pointer('pointerDown', 113, 239);
+
+      expect(stageBox().style.left).toBe('');
+      expect(stageBox().style.top).toBe('');
+    });
+
+    it('does not move again on the next press, also from exactly half a pixel', () => {
+      const { pointer } = renderAt(1, 13.5, 139.5);
+      pointer('pointerDown', 113, 239);
+      pointer('pointerUp', 113, 239);
+      const first = place();
+      expectOnScreenPixel(1);
+
+      pointer('pointerDown', 113, 239);
+
+      expect(place()).toEqual(first);
+    });
+
+    it('never adds its moves up when the page changes between strokes', () => {
+      const { pointer } = renderAt(1, 13, 139);
+      for (let press = 0; press < 4; press += 1) {
+        own = { left: own.left + 0.40625, top: own.top + 0.296875 };
+        pointer('pointerDown', 113, 239);
+        pointer('pointerUp', 113, 239);
+        expectOnScreenPixel(1);
+      }
+    });
+
+    it('stays in place when the stage renders again', () => {
+      const { pointer, update } = renderAt(1, 13.25, 139.25);
+      pointer('pointerDown', 113, 239);
+      const first = place();
+
+      update({ width: 700, height: 500 });
+
+      expect(place()).toEqual(first);
+      expect(stageBox().style.width).toBe('700px');
+    });
   });
 });

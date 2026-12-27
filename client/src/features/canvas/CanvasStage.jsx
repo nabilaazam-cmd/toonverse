@@ -1,3 +1,4 @@
+import Konva from 'konva';
 import { useRef, useState } from 'react';
 import { Layer, Line, Stage } from 'react-konva';
 import { addStrokePoint, finishStroke, startBrushStroke } from './tools/brush.js';
@@ -36,16 +37,53 @@ import { startEraserStroke } from './tools/eraser.js';
 // onPan, so that the view, and with it the white panel behind the stage, moves along. A drag goes on
 // outside the viewing area, and stops when the button is released or the tool is no longer the hand.
 //
+// The stage can be a few pixels larger than the viewing area, so that the browser never has to stretch
+// the picture (6.18, see alignedSize). The element around it keeps the area's size and cuts them off.
+// Each press first moves that element to a whole screen pixel, where the browser really draws the
+// canvas (6.18, see moveToScreenPixel). So the ink is exactly under the pointer.
+//
 // Performance tuning (6.20) comes later.
 
 // How each drawing tool starts its stroke.
 const STROKE_STARTERS = { brush: startBrushStroke, eraser: startEraserStroke };
 
-// How far a dot is stretched when it is drawn, in pixels. See linePoints.
+// How long the line is that draws a dot, in pixels. See linePoints.
 const DOT_NUDGE = 0.01;
+
+// The parts of a screen pixel the browser rounds positions to, and the distance too small to correct.
+const LAYOUT_STEPS = 64;
+const MIN_PIXEL_GAP = 0.02;
 
 // The panel at 100% in the top left corner of the stage.
 const PLAIN_VIEW = { scale: 1, x: 0, y: 0 };
+
+// How far alignedSize looks for a better size, and the largest shift it accepts, in pixels.
+const MAX_EXTRA_PIXELS = 40;
+const MAX_SHIFT = 0.01;
+
+// The width or height to give the stage: the first whole number from size up that needs a whole number
+// of screen pixels. On a display scaled to 125%, 807 pixels need 1008.75 screen pixels. Konva's canvas
+// then has 1008, and the browser stretches it back to 807, which moves a line at the right edge 0.6
+// pixels away from the pointer. 808 pixels need exactly 1010, so nothing is stretched.
+// The size stays a whole number, because Konva misreads the pointer's place in a stage of a broken size.
+// If no size nearby is good enough, the best one is used.
+function alignedSize(size) {
+  const ratio = Konva.pixelRatio;
+  let best = size;
+  let bestShift = Infinity;
+  for (let candidate = size; candidate <= size + MAX_EXTRA_PIXELS; candidate += 1) {
+    // Konva rounds the canvas down in the same way.
+    const shift = candidate - Math.floor(candidate * ratio) / ratio;
+    if (shift <= MAX_SHIFT) {
+      return candidate;
+    }
+    if (shift < bestShift) {
+      best = candidate;
+      bestShift = shift;
+    }
+  }
+  return best;
+}
 
 // Points are a flat list [x1, y1, x2, y2, ...] of numbers.
 function hasValidPoints(points) {
@@ -58,12 +96,34 @@ function hasValidPoints(points) {
 }
 
 // The points to draw. Browsers paint nothing for a line without length, so a stroke whose points
-// are all the same (a tap) is drawn a hair longer, and its round caps make it a dot. Only the
-// drawing changes; the stroke in the scene keeps its real points.
+// are all the same (a tap) is drawn as a very short line around the point, and its round caps make it a
+// dot. Only the drawing changes; the stroke in the scene keeps its real points.
 function linePoints(points) {
   const [x, y] = points;
   const isDot = points.every((value, index) => value === (index % 2 === 0 ? x : y));
-  return isDot ? [x, y, x + DOT_NUDGE, y] : points;
+  return isDot ? [x - DOT_NUDGE / 2, y, x + DOT_NUDGE / 2, y] : points;
+}
+
+// Moves an element by at most half a screen pixel, so that it starts on a whole one. The browser draws
+// a canvas only on whole screen pixels, but tells Konva its exact place. In between, every line would
+// be drawn up to half a pixel away from the pointer.
+// The move is always counted from the element's own place, so that moves never add up when the page
+// changes between two strokes.
+// The element has position: relative. React does not know its left and top, so it leaves them alone.
+function moveToScreenPixel(element) {
+  const ratio = window.devicePixelRatio;
+  const place = element.getBoundingClientRect();
+  for (const side of ['left', 'top']) {
+    const position = place[side] * ratio;
+    const moved = (parseFloat(element.style[side]) || 0) * ratio;
+    const isOnPixel = Math.abs(Math.round(position) - position) < MIN_PIXEL_GAP;
+    if (!isOnPixel || Math.abs(moved) > 0.5 + MIN_PIXEL_GAP) {
+      const ownPosition = position - moved;
+      const steps = Math.round((Math.round(ownPosition) - ownPosition) * LAYOUT_STEPS);
+      // The browser drops what is smaller than a step, so a quarter step more keeps the last one.
+      element.style[side] = `${(steps + Math.sign(steps) / 4) / LAYOUT_STEPS / ratio}px`;
+    }
+  }
 }
 
 function canDrawOn(scene, layerId) {
@@ -188,6 +248,8 @@ export default function CanvasStage({
       className={`relative touch-none overflow-hidden ${canPan ? 'cursor-grab select-none active:cursor-grabbing' : ''}`}
       data-testid="canvas-stage"
       style={{ width, height }}
+      // The capture phase comes before Konva reads the pointer's place.
+      onPointerDownCapture={(event) => moveToScreenPixel(event.currentTarget)}
     >
       <div
         aria-hidden="true"
@@ -201,8 +263,8 @@ export default function CanvasStage({
         }}
       />
       <Stage
-        width={width}
-        height={height}
+        width={alignedSize(width)}
+        height={alignedSize(height)}
         x={view.x}
         y={view.y}
         scaleX={view.scale}
