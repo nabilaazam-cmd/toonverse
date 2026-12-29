@@ -213,7 +213,7 @@ Members may contribute outside their area. These areas guide the allocation; the
 | 154 | 8.10 | Add retry and offline handling | Nabila Azam | Retry, conflicts, leave warning | planned |  |
 | 155 | 8.11 | Handle save conflicts | Nabila Azam | Retry, conflicts, leave warning | planned |  |
 | 156 | 8.12 | Warn about unsaved work | Nabila Azam | Retry, conflicts, leave warning | planned |  |
-| 157 | 8.16 | Create the local recovery draft store | Khadija Gulzar | IndexedDB recovery drafts (D10) | planned |  |
+| 157 | 8.16 | Create the local recovery draft store | Khadija Gulzar | IndexedDB recovery drafts (D10) | in progress |  |
 | 158 | 8.17 | Offer to restore or discard a recovery draft | Khadija Gulzar | IndexedDB recovery drafts (D10) | planned |  |
 | 159 | 8.13 | Auto-save notes | Shumail Mirzaa | Notes auto-save | planned |  |
 | 160 | 8.14 | Test saving and recovery | Nabila Azam | Save tests and fixes | planned |  |
