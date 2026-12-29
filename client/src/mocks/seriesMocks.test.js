@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+﻿import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { login, logout } from './authMocks.js';
 import {
   createEpisode,
@@ -6,6 +6,7 @@ import {
   deleteEpisode,
   deleteSeries,
   getEpisode,
+  getReadSeries,
   getSeries,
   listEpisodes,
   listMySeries,
@@ -388,3 +389,85 @@ describe('seriesMocks: reordering', () => {
     expect(error.code).toBe('NOT_FOUND');
   });
 });
+
+
+// Public reader tests: guests can read published content, but never drafts.
+describe('seriesMocks: public series reader', () => {
+  it('allows a guest to read a series with published episodes', async () => {
+    await logout();
+
+    const result = await getReadSeries(SECOND);
+
+    expect(result.series).toMatchObject({
+      id: SECOND,
+      title: '[Mock] Second demo series',
+      creator: {
+        id: '6730f1a2b3c4d5e6f7a8b9c0',
+        name: 'Ayesha Khan',
+      },
+    });
+
+    expect(result.episodes).toHaveLength(1);
+    expect(result.episodes[0]).toMatchObject({
+      id: '6730f6c0d1e2f3a4b5c6d7e8',
+      number: 1,
+    });
+  });
+
+  it('returns only the public fields and excludes unpublished episodes', async () => {
+    await logout();
+
+    const result = await getReadSeries(SECOND);
+
+    expect(Object.keys(result)).toEqual(['series', 'episodes']);
+    expect(Object.keys(result.series)).toEqual([
+      'id',
+      'title',
+      'description',
+      'creator',
+    ]);
+    expect(Object.keys(result.series.creator)).toEqual(['id', 'name']);
+    expect(Object.keys(result.episodes[0])).toEqual([
+      'id',
+      'number',
+      'title',
+      'publishedAt',
+    ]);
+
+    // Episode 3 is unpublished and Episode 4 is a draft.
+    expect(result.episodes.map((episode) => episode.number)).toEqual([1]);
+    expect(JSON.stringify(result)).not.toContain('lastSavedAt');
+    expect(JSON.stringify(result)).not.toContain('referenceImages');
+    expect(JSON.stringify(result)).not.toContain('email');
+  });
+
+  it('returns NOT_FOUND when a series has no published episodes', async () => {
+    await logout();
+
+    const error = await errorFrom(getReadSeries(MOONLIT));
+
+    expect(error.status).toBe(404);
+    expect(error.code).toBe('NOT_FOUND');
+    expect(error.message).toBe('Series not found.');
+  });
+
+  it('returns NOT_FOUND for a series that does not exist', async () => {
+    await logout();
+
+    const error = await errorFrom(getReadSeries(MISSING));
+
+    expect(error.status).toBe(404);
+    expect(error.code).toBe('NOT_FOUND');
+  });
+
+  it('rejects an invalid series id', async () => {
+    await logout();
+
+    const error = await errorFrom(getReadSeries('invalid-id'));
+
+    expect(error.status).toBe(400);
+    expect(error.code).toBe('VALIDATION_ERROR');
+    expect(error.details[0].field).toBe('seriesId');
+  });
+});
+

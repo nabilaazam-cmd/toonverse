@@ -472,3 +472,36 @@ export async function getDiscoverSeries({ page = 1, limit = 12 } = {}) {
     hasMore: start + limit < items.length,
   };
 }
+
+// GET /api/read/series/:seriesId: public series details and published episodes.
+// Guests can read published series; drafts and unpublished episodes are never returned.
+export async function getReadSeries(seriesId) {
+  throwIfProblems([checkId('seriesId', seriesId)]);
+
+  const series = seriesList.find((item) => item.id === seriesId);
+  if (!series) throw notFound('Series');
+
+  const publishedEpisodes = episodesOf(seriesId).filter(
+    (episode) => episode.status === 'published' && episode.publishedAt,
+  );
+
+  if (publishedEpisodes.length === 0) throw notFound('Series');
+
+  return {
+    series: {
+      id: series.id,
+      title: series.title,
+      description: series.description,
+      creator: {
+        id: series.creator,
+        name: series.creator === AYESHA_ID ? 'Ayesha Khan' : 'ToonVerse Creator',
+      },
+    },
+    episodes: publishedEpisodes.map((episode) => ({
+      id: episode.id,
+      number: episode.number,
+      title: episode.title,
+      publishedAt: episode.publishedAt,
+    })),
+  };
+}
