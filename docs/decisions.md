@@ -86,6 +86,34 @@ This records measurements only. It does not change the D2 decision above. The sc
   - Whether the drawing was cleared before every stroke in setups B, C and D and in the Setup A repeat was not separately confirmed.
 - **Affected tasks:** 6.3 (the same 2,000-stroke panel), 6.20 (performance tuning re-runs this test)
 
+### D2 – Canvas speed after tuning (Task 6.20)
+This records measurements, how the canvas was made faster, and how the wheel zoom was made smooth. It does not change the D2 decision above. Both changes were approved before they were made.
+
+- **Measured on:** 2026-12-30, automatically, in headless Chrome 159 at 150% screen scaling, on the laptop of Task 6.2. The page, the method and all numbers are in `docs/testing/task-116-canvas-performance`. The user also checked the canvas by hand in a visible browser; no times were reported (see below).
+- **Cause of the lag:** every pointer move rendered every stroke of every layer again. Task 6.2 did not show this, because it only tested the strokes on another layer, outside the editor.
+- **What changed:** React's `memo` skips the layers and finished strokes that did not change, and the layers have `listening={false}`.
+- **Results of this change** (median time between two pictures, two runs, before the wheel zoom was changed; 16.7 ms is 60 pictures per second):
+
+  | Drawing | Action | Before | After |
+  |---|---|---|---|
+  | 2,000 strokes on the active layer | Drawing | 200 ms | 16.7 ms |
+  | | Erasing | 200 ms | 16.7 ms |
+  | | Zooming | 117–133 ms | 16.7–16.8 ms |
+  | 2,000 strokes on another layer | Drawing | 16.7 ms | 16.7 ms |
+  | | Zooming | 100–133 ms | 16.7–16.8 ms |
+  | 10 layers of 200 strokes | Drawing | 33 ms | 16.7 ms |
+  | | Zooming | 116–117 ms | 16.7–16.8 ms |
+
+  After this change, 95% of the pictures in every measurement came within 34 ms. The drawn pixels were the same as before at 100%, 125%, 150% and 200% screen scaling. This comparison was not repeated after the wheel zoom was changed.
+- **Wheel zoom:** the first check by hand found that the zoom sometimes jumped and froze. Each wheel event changed the zoom at once, and several events in one picture added up. The times above did not show this, because a jump can still come on time.
+  - **What changed:** in `useZoomPan.js` the wheel now sets a target, and the view glides there by at most 8% per picture. The point under the pointer stays in place. At most 1.8 times of zoom can be waiting, so a very fast turn zooms less than before. Pressing on the canvas, Fit, the zoom buttons, a pan and closing the editor stop the glide.
+  - **Largest zoom change in one picture** (automatic, headless, 100-pixel notches): slow notches 16.2% before and 8.0% after, fast notches 35.0% and 8.0%, a burst 82.2% and 8.0%.
+  - **Second check by hand:** the user saw no jump or freeze, with 2,000 strokes and with 10 layers, and the line followed the pointer after zooming.
+  - **Limits:** the freeze was never reproduced in an automatic run, so its cause is not proven. Every step still draws all strokes again, and gaps of up to about 66 ms were measured with 10 layers.
+- **No layer caching:** Task 6.2 and the plan suggested `cache()`. It is not used. At 400% zoom a sharp cached layer needs about 138 MB, and making it again at each zoom step stopped the page for up to 0.9 seconds. The canvas is fast enough without it. `batchDraw` needs no code, because React-Konva already calls it.
+- **Known limitation, not changed:** a layer's opacity is applied to each stroke, not to the layer as a whole. On a semi-transparent layer, strokes show through each other and the eraser removes only a part. The editor has no control for layer opacity yet, so this must be solved before one is added.
+- **Affected tasks:** 7.9 (selecting shapes must turn `listening` on where it needs it)
+
 ## D3 – Export
 - **Question:** Where do PNG and PDF exports happen?
 - **Decision:** In the browser (PNG through Konva, PDF through jsPDF). There is no server-side rendering.

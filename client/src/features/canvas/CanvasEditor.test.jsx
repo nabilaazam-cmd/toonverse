@@ -18,6 +18,7 @@ import { createEmptyScene, PANEL_WIDTH, SCENE_FORMAT_VERSION } from './utils/sce
 // Task 6.16: the wheel and the zoom buttons change the view, never the drawing or its history.
 // Task 6.17: the hand tool and holding Space move the view.
 // Task 6.18: strokes start under the pointer at any zoom, also after panning.
+// Task 6.20: the wheel's zoom glides, and stops when a stroke or a pan starts.
 
 // The real hook, wrapped so the tests can reach what it returned to the editor.
 vi.mock('./useCanvasEditor.js', async (importOriginal) => {
@@ -69,6 +70,13 @@ beforeAll(() => {
 afterAll(() => {
   getContextSpy.mockRestore();
 });
+
+// The wheel's zoom takes a few pictures of the browser. This waits for that many of them.
+async function showPictures(count) {
+  for (let picture = 0; picture < count; picture += 1) {
+    await act(() => new Promise((resolve) => requestAnimationFrame(resolve)));
+  }
+}
 
 describe('createEmptyScene', () => {
   it('makes a format version 1 scene, 800 wide, with one empty layer', () => {
@@ -941,7 +949,7 @@ describe('CanvasEditor zoom', () => {
     };
   }
 
-  it('starts with the whole panel, and Fit goes back to it', () => {
+  it('starts with the whole panel, and Fit goes back to it', async () => {
     const { wheel } = renderEditor();
     expect(percentage()).toBe('50%');
 
@@ -950,6 +958,7 @@ describe('CanvasEditor zoom', () => {
     press('Zoom out');
     expect(percentage()).toBe('50%');
     wheel(-100);
+    await showPictures(5);
     expect(percentage()).toBe('58%');
     press('Fit');
 
@@ -957,11 +966,13 @@ describe('CanvasEditor zoom', () => {
     expect(screen.getByTestId('canvas-panel').style.left).toBe('300px');
   });
 
-  it('draws under the pointer after zooming with the wheel at that place', () => {
+  it('draws under the pointer after zooming with the wheel at that place', async () => {
     const { container, onChange, wheel } = renderEditor();
     // At 50% and (300, 16), this is the panel's point (200, 300). It stays there while zooming.
     wheel(-200, 400, 166);
     wheel(-200, 400, 166);
+    await showPictures(12);
+    expect(percentage()).toBe('90%');
 
     drawStroke(container, [[400, 166]]);
 
@@ -970,9 +981,34 @@ describe('CanvasEditor zoom', () => {
     expect(y).toBeCloseTo(300, 6);
   });
 
-  it('does not change the scene or the history, and undo leaves the zoom alone', () => {
+  it.each(['Brush', 'Eraser', 'Hand'])(
+    'stops zooming when the pointer is pressed with the %s',
+    async (name) => {
+      const { container, wheel } = renderEditor();
+      press(name);
+      wheel(-200, 400, 166);
+      wheel(-200, 400, 166);
+      await showPictures(2);
+      const target = container.querySelector('.konvajs-content');
+      const at = { clientX: 400, clientY: 166, pointerId: 1, button: 0 };
+
+      fireEvent.pointerDown(target, at);
+
+      const stoppedAt = percentage();
+      expect(parseInt(stoppedAt, 10)).toBeGreaterThan(50);
+      expect(parseInt(stoppedAt, 10)).toBeLessThan(90);
+      await showPictures(5);
+      expect(percentage()).toBe(stoppedAt);
+      fireEvent.pointerUp(target, at);
+      await showPictures(5);
+      expect(percentage()).toBe(stoppedAt);
+    },
+  );
+
+  it('does not change the scene or the history, and undo leaves the zoom alone', async () => {
     const { container, onChange, wheel } = renderEditor();
     wheel(-100);
+    await showPictures(5);
     press('Zoom in');
     press('Fit');
     expect(onChange).not.toHaveBeenCalled();
@@ -1131,13 +1167,15 @@ describe('CanvasEditor pan', () => {
     expect(panelPlace()).toEqual([300, 16]);
   });
 
-  it('draws under the pointer after panning and zooming, and undo leaves the view alone', () => {
+  it('draws under the pointer after panning and zooming, and undo leaves the view alone', async () => {
     const { container, drag, onChange, wheel } = renderEditor();
     spaceDown();
     drag([500, 300], [560, 250]);
     spaceUp();
     // At 50% and (360, -34), this is the panel's point (200, 300). It stays there while zooming.
     wheel(-200, 460, 116);
+    await showPictures(8);
+    expect(panelPlace()[0]).toBeLessThan(359);
 
     drawStroke(container, [[460, 116]]);
     const [x, y] = onChange.mock.calls[0][0].layers[0].shapes[0].points;

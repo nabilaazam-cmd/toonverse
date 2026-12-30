@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 // Zoom (Task 6.16) and pan (Task 6.17) for the canvas editor.
 //
@@ -11,6 +11,10 @@ import { useCallback, useState } from 'react';
 // current size.
 //
 // Panning has no limit: the panel can be moved completely out of the area, and Fit brings it back.
+//
+// The wheel does not change the view at once (6.20). It sets a zoom to go to, and the view glides there
+// in small steps, one per picture of the browser. Without this, one notch was a jump of 16%, and the
+// notches of a fast turn, which arrive together, a jump of 57% in one picture.
 
 // The limits for zooming by hand. Fit may go below the smallest one, to show all of a tall panel.
 export const MIN_ZOOM = 0.25;
@@ -28,6 +32,12 @@ const WHEEL_SPEED = 0.0015;
 const MAX_WHEEL_PIXELS = 200;
 // Some browsers count the wheel in lines (deltaMode 1) or pages (deltaMode 2) instead of pixels.
 const WHEEL_UNIT_PIXELS = { 1: 33, 2: 200 };
+
+// The glide after the wheel: the most the zoom changes in one picture (8%), and the most that can be
+// left to do (1.8 times, about 8 pictures). What is turned beyond that is dropped, so that the zoom
+// stops soon after the wheel does.
+export const MAX_FRAME_ZOOM = 1.08;
+export const MAX_GLIDE_ZOOM = 1.8;
 
 function clamp(value, min, max) {
   return Math.min(max, Math.max(min, value));
@@ -75,6 +85,19 @@ export function wheelScale(scale, { deltaY, deltaMode = 0 }) {
   return clamp(scale * Math.exp(-pixels * WHEEL_SPEED), MIN_ZOOM, MAX_ZOOM);
 }
 
+// The scale the glide goes to after one more turn of the wheel. A turn in the direction of the glide adds
+// to it. A turn the other way starts from the scale that is shown, so that it works at once.
+export function glideTarget(scale, target, wheel) {
+  const isSameWay = wheel.deltaY < 0 ? target > scale : target < scale;
+  const next = wheelScale(isSameWay ? target : scale, wheel);
+  return clamp(next, scale / MAX_GLIDE_ZOOM, scale * MAX_GLIDE_ZOOM);
+}
+
+// The scale of the glide's next picture.
+export function glideStep(scale, target) {
+  return clamp(target, scale / MAX_FRAME_ZOOM, scale * MAX_FRAME_ZOOM);
+}
+
 // The next step up (direction 1) or down (-1), or the same scale when there is none. Whole
 // percentages are compared, so a press always changes the number that is shown.
 export function stepScale(scale, direction) {
@@ -120,8 +143,41 @@ export default function useZoomPan({ panelWidth, panelHeight }) {
     : { scale: 1, x: 0, y: 0 };
   const view = chosenView ?? fitted;
 
-  // Each zoom starts from the latest view, because several wheel events can arrive before a render.
+  // The view that is on the screen now, for the glide. Each step starts from it, so that a slow picture
+  // never makes the next step larger.
+  const shownViewRef = useRef(view);
+  useLayoutEffect(() => {
+    shownViewRef.current = view;
+  });
+
+  // The glide: { target, point, frame }, or null. point is where the pointer was at the last turn of the
+  // wheel, and frame is the browser's number for the next step.
+  const glideRef = useRef(null);
+  const stopGlide = useCallback(() => {
+    if (glideRef.current) {
+      cancelAnimationFrame(glideRef.current.frame);
+      glideRef.current = null;
+    }
+  }, []);
+  // Also when the editor closes, or shows a panel of another size.
+  useEffect(() => stopGlide, [stopGlide, panelWidth, panelHeight]);
+
+  function glide() {
+    const { target, point } = glideRef.current;
+    const shown = shownViewRef.current;
+    // The glide ends when its target is on the screen, not when the last step is asked for. A turn of the
+    // wheel in between would otherwise start from the older zoom, and the last step would be lost.
+    if (shown.scale === target) {
+      glideRef.current = null;
+      return;
+    }
+    setChosenView(zoomAround(shown, point, glideStep(shown.scale, target)));
+    glideRef.current.frame = requestAnimationFrame(glide);
+  }
+
+  // Each zoom starts from the latest view, because several clicks can arrive before a render.
   function zoom(point, nextScale) {
+    stopGlide();
     setChosenView((previous) => {
       const current = previous ?? fitted;
       const scale = nextScale(current.scale);
@@ -142,14 +198,33 @@ export default function useZoomPan({ panelWidth, panelHeight }) {
     canZoomOut: stepScale(view.scale, -1) !== view.scale,
     // point is where the pointer is in the viewing area; wheel is the browser's wheel event.
     zoomByWheel(point, wheel) {
-      zoom(point, (scale) => wheelScale(scale, wheel));
+      if (!wheel.deltaY) {
+        return;
+      }
+      const { scale } = shownViewRef.current;
+      const target = glideTarget(scale, glideRef.current?.target ?? scale, wheel);
+      if (target === scale) {
+        stopGlide();
+      } else if (glideRef.current) {
+        glideRef.current.target = target;
+        glideRef.current.point = point;
+      } else {
+        glideRef.current = { target, point, frame: requestAnimationFrame(glide) };
+      }
     },
     zoomIn: () => zoomStep(1),
     zoomOut: () => zoomStep(-1),
+    // Call this when the pointer is pressed on the drawing, so that it does not move under a new stroke or
+    // pan.
+    stopGlide,
     // Moves the panel's top left corner to a place in the viewing area. The zoom stays the same.
     panTo({ x, y }) {
+      stopGlide();
       setChosenView((previous) => ({ scale: (previous ?? fitted).scale, x, y }));
     },
-    fit: () => setChosenView(null),
+    fit() {
+      stopGlide();
+      setChosenView(null);
+    },
   };
 }
