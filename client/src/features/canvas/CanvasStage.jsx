@@ -1,5 +1,5 @@
 import Konva from 'konva';
-import { useRef, useState } from 'react';
+import { memo, useRef, useState } from 'react';
 import { Layer, Line, Stage } from 'react-konva';
 import { addStrokePoint, finishStroke, startBrushStroke } from './tools/brush.js';
 import { startEraserStroke } from './tools/eraser.js';
@@ -42,7 +42,19 @@ import { startEraserStroke } from './tools/eraser.js';
 // Each press first moves that element to a whole screen pixel, where the browser really draws the
 // canvas (6.18, see moveToScreenPixel). So the ink is exactly under the pointer.
 //
-// Performance tuning (6.20) comes later.
+// Speed (6.20): every pointer move of a stroke, and every step of a zoom or pan, renders this component
+// again. React skips the parts that did not change (memo): the layers that are not drawn on, and the
+// finished strokes of the layer that is. This works because the scene reducer (6.5) keeps everything it
+// does not change as the same objects. With 2,000 strokes on one layer, this is the difference between
+// about 5 and 60 pictures per second (docs/testing/task-116-canvas-performance).
+// The layers do not listen for the pointer: drawing, zooming and panning use the stage's own events. So
+// Konva does not have to draw every stroke a second time, on a hidden canvas for finding what is under
+// the pointer. A tool that selects shapes (Task 7.9) must turn listening on where it needs it.
+// Layers are not cached as pictures: a sharp picture of a zoomed layer needs very much memory, and
+// making it again at every zoom step stopped the page for up to 0.9 seconds.
+//
+// Known limitation: a layer's opacity is applied to each stroke and not to the layer as a whole. So on a
+// semi-transparent layer strokes show through each other, and a full-strength eraser removes only a part.
 
 // How each drawing tool starts its stroke.
 const STROKE_STARTERS = { brush: startBrushStroke, eraser: startEraserStroke };
@@ -157,6 +169,32 @@ function StrokeLine({ stroke }) {
     />
   );
 }
+
+// The finished strokes of one layer. They stay as they are while a new stroke is drawn on that layer.
+const FinishedStrokes = memo(function FinishedStrokes({ shapes }) {
+  return shapes
+    .filter((shape) => shape.type === 'stroke' && hasValidPoints(shape.points))
+    .map((stroke) => <StrokeLine key={stroke.id} stroke={stroke} />);
+});
+
+// One layer of the scene. draftStroke is the stroke being drawn on it, or null. It must be on the same
+// Konva layer as the finished strokes, because the eraser only erases within its own layer.
+const SceneLayer = memo(function SceneLayer({ layer, width, height, draftStroke }) {
+  return (
+    <Layer
+      id={layer.id}
+      opacity={layer.opacity}
+      listening={false}
+      clipX={0}
+      clipY={0}
+      clipWidth={width}
+      clipHeight={height}
+    >
+      <FinishedStrokes shapes={layer.shapes} />
+      {draftStroke && <StrokeLine key={draftStroke.id} stroke={draftStroke} />}
+    </Layer>
+  );
+});
 
 // brush is { color, size, opacity }, read when a stroke starts. The eraser uses the same settings.
 // width and height are the viewing area's size, and view is { scale, x, y } (useZoomPan.js).
@@ -282,24 +320,13 @@ export default function CanvasStage({
         {scene.layers
           .filter((layer) => layer.visible)
           .map((layer) => (
-            <Layer
+            <SceneLayer
               key={layer.id}
-              id={layer.id}
-              opacity={layer.opacity}
-              clipX={0}
-              clipY={0}
-              clipWidth={scene.width}
-              clipHeight={scene.height}
-            >
-              {layer.shapes
-                .filter((shape) => shape.type === 'stroke' && hasValidPoints(shape.points))
-                .map((stroke) => (
-                  <StrokeLine key={stroke.id} stroke={stroke} />
-                ))}
-              {draft?.layerId === layer.id && (
-                <StrokeLine key={draft.stroke.id} stroke={draft.stroke} />
-              )}
-            </Layer>
+              layer={layer}
+              width={scene.width}
+              height={scene.height}
+              draftStroke={draft?.layerId === layer.id ? draft.stroke : null}
+            />
           ))}
       </Stage>
     </div>

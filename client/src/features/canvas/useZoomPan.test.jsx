@@ -2,6 +2,10 @@ import { act, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import useZoomPan, {
   fitView,
+  glideStep,
+  glideTarget,
+  MAX_FRAME_ZOOM,
+  MAX_GLIDE_ZOOM,
   MAX_ZOOM,
   MIN_ZOOM,
   stepScale,
@@ -12,6 +16,7 @@ import useZoomPan, {
 
 // Task 6.16: the zoom calculations, and the hook that measures the viewing area and keeps the view.
 // Task 6.17: panning.
+// Task 6.20: the wheel's zoom glides in small steps, and what stops it.
 
 const PANEL = { width: 800, height: 1200 };
 
@@ -138,12 +143,49 @@ describe('stepScale', () => {
   });
 });
 
+describe('glideTarget and glideStep', () => {
+  it('adds up turns in one direction, up to a limit', () => {
+    const first = glideTarget(1, 1, { deltaY: -100 });
+    expect(first).toBeCloseTo(Math.exp(0.15), 10);
+    expect(glideTarget(1, first, { deltaY: -100 })).toBeCloseTo(Math.exp(0.3), 10);
+    expect(glideTarget(1, 1.75, { deltaY: -200 })).toBe(MAX_GLIDE_ZOOM);
+    expect(glideTarget(1, 0.6, { deltaY: 200 })).toBe(1 / MAX_GLIDE_ZOOM);
+  });
+
+  it('turns around at once, from the scale that is shown', () => {
+    expect(glideTarget(1, 1.7, { deltaY: 100 })).toBeCloseTo(Math.exp(-0.15), 10);
+    expect(glideTarget(1, 0.6, { deltaY: -100 })).toBeCloseTo(Math.exp(0.15), 10);
+  });
+
+  it('stays inside the zoom limits', () => {
+    expect(glideTarget(3.9, 3.95, { deltaY: -200 })).toBe(MAX_ZOOM);
+    expect(glideTarget(0.26, 0.255, { deltaY: 200 })).toBe(MIN_ZOOM);
+  });
+
+  it('steps at most 8%, and ends exactly at the target', () => {
+    expect(glideStep(1, 2)).toBe(MAX_FRAME_ZOOM);
+    expect(glideStep(1, 0.5)).toBe(1 / MAX_FRAME_ZOOM);
+    expect(glideStep(1, 1.05)).toBe(1.05);
+    expect(glideStep(1, 0.95)).toBe(0.95);
+  });
+});
+
 describe('useZoomPan', () => {
   let size;
   let observers;
   let latest;
+  let frames;
 
   beforeEach(() => {
+    // The browser's pictures, one at a time.
+    frames = new Map();
+    let frameId = 0;
+    vi.stubGlobal('requestAnimationFrame', (callback) => {
+      frameId += 1;
+      frames.set(frameId, callback);
+      return frameId;
+    });
+    vi.stubGlobal('cancelAnimationFrame', (id) => frames.delete(id));
     size = { width: 1000, height: 632 };
     observers = [];
     vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => size.width);
@@ -175,6 +217,33 @@ describe('useZoomPan', () => {
     act(() => observers[0].callback());
   }
 
+  function nextFrame() {
+    const callbacks = [...frames.values()];
+    frames.clear();
+    act(() => callbacks.forEach((callback) => callback()));
+  }
+
+  // Shows pictures until the glide has ended, and returns the view of each one.
+  function finishGlide() {
+    const views = [];
+    while (frames.size > 0 && views.length < 200) {
+      nextFrame();
+      views.push(latest.view);
+    }
+    expect(frames.size).toBe(0);
+    return views;
+  }
+
+  // The largest change of the zoom between two pictures, as a ratio.
+  function largestStep(views) {
+    const ratios = views.slice(1).map((view, index) => view.scale / views[index].scale);
+    return Math.max(...ratios.map((ratio) => Math.max(ratio, 1 / ratio)));
+  }
+
+  function wheel(deltaY, point = { x: 410, y: 95 }) {
+    act(() => latest.zoomByWheel(point, { deltaY }));
+  }
+
   it('starts with the whole panel, and keeps it fitted when the area changes', () => {
     render(<Area />);
     expect(latest.area).toEqual({ width: 1000, height: 632 });
@@ -195,9 +264,130 @@ describe('useZoomPan', () => {
       latest.zoomByWheel(pointer, { deltaY: -100 });
       latest.zoomByWheel(pointer, { deltaY: -100 });
     });
+    finishGlide();
 
     expect(latest.view.scale).toBeCloseTo(0.5 * Math.exp(0.3), 10);
     expectSamePoint(panelPoint(latest.view, pointer), before);
+  });
+
+  it.each([-100, 100])('glides a fast burst of %i pixel notches in small steps', (deltaY) => {
+    render(<Area />);
+    act(() => latest.zoomIn());
+    const views = [latest.view];
+    // Three notches before every picture, as in a fast turn.
+    for (let picture = 0; picture < 5; picture += 1) {
+      for (let notch = 0; notch < 3; notch += 1) {
+        wheel(deltaY);
+      }
+      nextFrame();
+      views.push(latest.view);
+    }
+    const afterwards = finishGlide();
+    views.push(...afterwards);
+
+    expect(largestStep(views)).toBeGreaterThan(1.07);
+    expect(largestStep(views)).toBeLessThanOrEqual(MAX_FRAME_ZOOM + 1e-9);
+    // It stops soon after the wheel does. The last picture only finds that nothing is left to do.
+    expect(afterwards.length).toBeLessThanOrEqual(9);
+  });
+
+  it('keeps the point under the pointer in place in every picture, also when the pointer moves', () => {
+    render(<Area />);
+    for (const pointer of [
+      { x: 410, y: 95 },
+      { x: 700, y: 500 },
+    ]) {
+      wheel(-200, pointer);
+      const before = panelPoint(latest.view, pointer);
+      for (let picture = 0; picture < 2; picture += 1) {
+        nextFrame();
+        expectSamePoint(panelPoint(latest.view, pointer), before);
+      }
+    }
+    // The first turn was not finished yet when the pointer moved.
+    const last = { x: 700, y: 500 };
+    const before = panelPoint(latest.view, last);
+    expect(finishGlide().length).toBeGreaterThan(0);
+    expectSamePoint(panelPoint(latest.view, last), before);
+  });
+
+  it.each([
+    [-100, MAX_ZOOM],
+    [100, MIN_ZOOM],
+  ])('stops exactly at the limit for turns of %i, and turns back at once', (deltaY, limit) => {
+    render(<Area />);
+    for (let notch = 0; notch < 60; notch += 1) {
+      wheel(deltaY);
+      nextFrame();
+    }
+    finishGlide();
+    expect(latest.view.scale).toBe(limit);
+
+    wheel(deltaY);
+    expect(frames.size).toBe(0);
+
+    wheel(-deltaY);
+    nextFrame();
+    expect(latest.view.scale / limit).toBeCloseTo(
+      deltaY < 0 ? 1 / MAX_FRAME_ZOOM : MAX_FRAME_ZOOM,
+      10,
+    );
+  });
+
+  it('loses no turn that arrives after a step but before the step is shown', () => {
+    render(<Area />);
+    wheel(-40);
+    act(() => {
+      const [step] = frames.values();
+      frames.clear();
+      step();
+      latest.zoomByWheel({ x: 410, y: 95 }, { deltaY: -40 });
+    });
+    finishGlide();
+    expect(latest.view.scale).toBeCloseTo(0.5 * Math.exp(0.12), 10);
+  });
+
+  it('goes on gliding after a sideways turn', () => {
+    render(<Area />);
+    wheel(-100);
+    wheel(0);
+    finishGlide();
+    expect(latest.view.scale).toBeCloseTo(0.5 * Math.exp(0.15), 10);
+  });
+
+  it.each([
+    ['Fit', () => latest.fit(), { scale: 0.5, x: 300, y: 16 }],
+    ['the plus button', () => latest.zoomIn(), { scale: 0.75 }],
+    ['the minus button', () => latest.zoomOut(), { scale: 0.5 }],
+    ['a pan', () => latest.panTo({ x: 10, y: 20 }), { scale: 0.54, x: 10, y: 20 }],
+    ['a press on the drawing', () => latest.stopGlide(), { scale: 0.54 }],
+  ])('stops gliding for %s', (name, action, expected) => {
+    render(<Area />);
+    wheel(-200);
+    nextFrame();
+    expect(latest.view.scale).toBeCloseTo(0.54, 10);
+    expect(frames.size).toBe(1);
+
+    act(action);
+
+    expect(frames.size).toBe(0);
+    for (const [key, value] of Object.entries(expected)) {
+      expect(latest.view[key]).toBeCloseTo(value, 10);
+    }
+  });
+
+  it('stops gliding when the editor closes or gets a panel of another size', () => {
+    const { rerender, unmount } = render(<Area />);
+    wheel(-200);
+    nextFrame();
+    rerender(<Area height={600} />);
+    expect(frames.size).toBe(0);
+    expect(latest.view).toEqual(fitView(size, { width: 800, height: 600 }));
+
+    wheel(-200);
+    expect(frames.size).toBe(1);
+    unmount();
+    expect(frames.size).toBe(0);
   });
 
   it('zooms with the buttons around the middle of the area', () => {
@@ -275,6 +465,7 @@ describe('useZoomPan', () => {
       latest.panTo({ x: 40, y: -60 });
       latest.zoomByWheel(pointer, { deltaY: -100 });
     });
+    finishGlide();
 
     expect(latest.view.scale).toBeCloseTo(0.5 * Math.exp(0.15), 10);
     expectSamePoint(

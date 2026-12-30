@@ -2,6 +2,13 @@ import Konva from 'konva';
 import { fireEvent, render } from '@testing-library/react';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import CanvasStage from './CanvasStage.jsx';
+import {
+  addShape,
+  moveLayer,
+  sceneReducer,
+  setLayerLock,
+  setLayerVisibility,
+} from './state/sceneReducer.js';
 
 // Task 6.8: the stage draws the scene: one Konva layer per visible scene layer, and each stroke as
 // a Line. jsdom cannot paint pixels, so these tests check the Konva layers and lines that are
@@ -11,6 +18,7 @@ import CanvasStage from './CanvasStage.jsx';
 // Task 6.16: the panel's place in the viewing area, the wheel, and drawing at any zoom.
 // Task 6.17: dragging the stage with the hand tool.
 // Task 6.18: the stage's size and place on scaled displays, so that the ink is under the pointer.
+// Task 6.20: only what changed is worked out and painted again.
 
 // jsdom has no 2D canvas drawing, and Konva needs a canvas context. For these tests only, every
 // canvas gets a stand-in context that accepts any setting and does nothing when drawn on.
@@ -1074,5 +1082,110 @@ describe('CanvasStage on scaled displays', () => {
       expect(place()).toEqual(first);
       expect(stageBox().style.width).toBe('700px');
     });
+  });
+});
+
+describe('CanvasStage speed', () => {
+  // Three layers with two strokes each. A dot is a special case: its points are made for the drawing,
+  // so without memo it would count as changed in every render.
+  function busyScene() {
+    const dot = { points: [30, 30, 30, 30] };
+    return makeScene(
+      ['bottom', 'middle', 'top'].map((id) =>
+        makeLayer(id, { shapes: [makeStroke(`${id}-line`), makeStroke(`${id}-dot`, dot)] }),
+      ),
+    );
+  }
+
+  // Reports what happens from now on: the ids of the layers that ask to be painted again, and of the
+  // lines that get new settings. react-konva does both only for something that changed.
+  function watchWork() {
+    const painted = new Set();
+    const changed = new Set();
+    for (const layer of renderedStage().getLayers()) {
+      vi.spyOn(layer, 'batchDraw').mockImplementation(() => painted.add(layer.id()));
+    }
+    for (const line of drawnLines()) {
+      const setAttrs = line.setAttrs.bind(line);
+      vi.spyOn(line, 'setAttrs').mockImplementation((attrs) => {
+        changed.add(line.id());
+        return setAttrs(attrs);
+      });
+    }
+    return { painted, changed };
+  }
+
+  it.each(['brush', 'eraser'])(
+    'paints only the active layer while drawing with the %s, and leaves finished strokes alone',
+    (tool) => {
+      const { pointer } = renderDrawing({ scene: busyScene(), activeLayerId: 'middle', tool });
+      const { painted, changed } = watchWork();
+
+      pointer('pointerDown', 100, 100);
+      pointer('pointerMove', 120, 110);
+      pointer('pointerMove', 140, 120);
+
+      expect([...painted]).toEqual(['middle']);
+      expect([...changed]).toEqual([]);
+      const lines = renderedStage().getLayers()[1].getChildren();
+      expect(lines).toHaveLength(3);
+      expect(lines[2].points()).toEqual([100, 100, 120, 110, 140, 120]);
+    },
+  );
+
+  it('works out no stroke again when the view moves or zooms', () => {
+    const { update } = renderDrawing({ scene: busyScene() });
+    const { changed } = watchWork();
+
+    update({ view: { scale: 2, x: 30, y: 40 } });
+    update({ view: { scale: 2, x: 50, y: 60 } });
+
+    expect([...changed]).toEqual([]);
+    expect(renderedStage().scaleX()).toBe(2);
+    expect(renderedStage().position()).toEqual({ x: 50, y: 60 });
+  });
+
+  it('paints only the layer a finished stroke is added to, and only that layer when it is undone', () => {
+    const scene = busyScene();
+    const { update } = renderDrawing({ scene });
+    const { painted } = watchWork();
+
+    update({ scene: sceneReducer(scene, addShape('top', makeStroke('new'))) });
+    expect([...painted]).toEqual(['top']);
+    expect(lineIds(renderedStage().getLayers()[2])).toEqual(['top-line', 'top-dot', 'new']);
+
+    painted.clear();
+    update({ scene });
+    expect([...painted]).toEqual(['top']);
+    expect(lineIds(renderedStage().getLayers()[2])).toEqual(['top-line', 'top-dot']);
+  });
+
+  it('changes no stroke when a layer is hidden, shown, locked or moved', () => {
+    let scene = busyScene();
+    const { update } = renderDrawing({ scene });
+    const apply = (action) => {
+      scene = sceneReducer(scene, action);
+      update({ scene });
+    };
+    const { changed } = watchWork();
+
+    apply(setLayerLock('bottom', true));
+    apply(moveLayer('bottom', 'up'));
+    expect(layerIds(renderedStage())).toEqual(['middle', 'bottom', 'top']);
+    apply(setLayerVisibility('middle', false));
+    expect(layerIds(renderedStage())).toEqual(['bottom', 'top']);
+    apply(setLayerVisibility('middle', true));
+    expect(layerIds(renderedStage())).toEqual(['middle', 'bottom', 'top']);
+    expect(lineIds(renderedStage().getLayers()[0])).toEqual(['middle-line', 'middle-dot']);
+
+    expect([...changed]).toEqual([]);
+  });
+
+  it('does not look for strokes under the pointer', () => {
+    render(<CanvasStage scene={busyScene()} />);
+    for (const layer of renderedStage().getLayers()) {
+      expect(layer.isListening()).toBe(false);
+    }
+    expect(renderedStage().isListening()).toBe(true);
   });
 });

@@ -37,7 +37,8 @@ import { addRecentColor } from './utils/colors.js';
 // Undo and redo (6.15) are buttons in the toolbar and keyboard shortcuts. Both use the hook's history.
 //
 // The drawing is seen through a viewing area of a fixed height, as wide as there is room for. The mouse
-// wheel and the buttons below it zoom inside that area (6.16); undo leaves the zoom alone.
+// wheel and the buttons below it zoom inside that area (6.16); undo leaves the zoom alone. A zoom by wheel
+// that is still going on stops when the pointer is pressed there, to draw or to pan (6.20).
 //
 // The hand tool, or holding Space over the viewing area, moves the drawing instead of drawing (6.17).
 // Space never changes the chosen tool: the hand only takes its place until Space is released.
@@ -117,6 +118,8 @@ export default function CanvasEditor({ scene, onChange }) {
           <div
             ref={viewportRef}
             data-testid="canvas-viewport"
+            // The capture phase comes before the stage starts a stroke or a pan.
+            onPointerDownCapture={zoom.stopGlide}
             onPointerEnter={() => setIsOverCanvas(true)}
             onPointerLeave={() => setIsOverCanvas(false)}
             className="h-[70vh] min-h-80 overflow-hidden rounded-lg border border-[#EAD8CD] bg-[#F3E7DF]"
