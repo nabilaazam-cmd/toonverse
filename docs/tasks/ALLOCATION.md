@@ -225,7 +225,7 @@ Members may contribute outside their area. These areas guide the allocation; the
 | 166 | 9.5 | Create the offscreen render utility | Khadija Gulzar | Render, PNG and PDF device download (D2) | planned |  |
 | 167 | 9.6 | Export as PNG | Khadija Gulzar | Render, PNG and PDF device download (D2) | planned |  |
 | 168 | 9.7 | Export as PDF | Khadija Gulzar | Render, PNG and PDF device download (D2) | planned |  |
-| 169 | 9.8 | Add export file names | Khadija Gulzar | Render, PNG and PDF device download (D2) | planned |  |
+| 169 | 9.8 | Add export file names | Khadija Gulzar | Render, PNG and PDF device download (D2) | in progress |  |
 | 170 | 9.9 | Build the export menu | Khadija Gulzar | Export menu and browser tests | planned |  |
 | 171 | 9.10 | Test exports in three browsers | Shumail Mirzaa | Export menu and browser tests | planned |  |
 | 172 | 10.1 | Create the rendered image upload endpoint | Nabila Azam | Publishing (render upload, publish, unpublish) | deferred (FYP 2) |  |
