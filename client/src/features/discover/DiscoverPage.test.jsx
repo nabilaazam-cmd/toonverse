@@ -100,6 +100,14 @@ describe('DiscoverPage hero and loading', () => {
     ).toBe(true);
   });
 
+  it('links to the canvas sandbox, also while the webcomics are loading', () => {
+    getDiscoverSeries.mockReturnValue(new Promise(() => {}));
+    renderDiscover();
+
+    const link = screen.getByRole('link', { name: 'Try the canvas (sandbox)' });
+    expect(link.getAttribute('href')).toBe('/sandbox');
+  });
+
   it('shows loading until the first page arrives', async () => {
     const request = deferred();
     getDiscoverSeries.mockReturnValue(request.promise);

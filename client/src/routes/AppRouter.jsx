@@ -4,6 +4,7 @@ import AppLayout from '../components/layout/AppLayout.jsx';
 import DiscoverPage from '../features/discover/DiscoverPage.jsx';
 import SeriesReaderPage from '../features/reader/SeriesReaderPage.jsx';
 import ReaderView from '../features/reader/ReaderView.jsx';
+import SandboxPage from '../features/canvas/SandboxPage.jsx';
 import FavoritesPage from '../features/favorites/FavoritesPage.jsx';
 import RegisterPage from '../features/auth/RegisterPage.jsx';
 import LoginPage from '../features/auth/LoginPage.jsx';
@@ -41,6 +42,8 @@ const router = createBrowserRouter([
       { path: '/read/series/:seriesId', element: <SeriesReaderPage /> },
       // The Reader view (Task 10.11) is public too: guests can read published episodes.
       { path: '/read/episodes/:episodeId', element: <ReaderView /> },
+      // The canvas sandbox (Task 6.22) is public: guests can try drawing, and nothing is saved.
+      { path: '/sandbox', element: <SandboxPage /> },
       { path: '/register', element: <RegisterPage /> },
       { path: '/login', element: <LoginPage /> },
       {
