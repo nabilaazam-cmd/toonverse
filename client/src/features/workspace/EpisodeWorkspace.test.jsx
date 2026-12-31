@@ -35,6 +35,21 @@ vi.mock('../../api/episodes.js', () => ({
 vi.mock('../notes/NotesStep.jsx', () => ({
   default: ({ episode }) => <p>Notes step for episode {episode.number}</p>,
 }));
+// The real Draw step (Task 6.21) has its own tests too (DrawStep.test.jsx). This stand-in shows how many
+// layers the drawing has, and its button adds one.
+vi.mock('../canvas/DrawStep.jsx', () => ({
+  default: ({ scene, onSceneChange }) => (
+    <>
+      <p>Drawing with {scene.layers.length} layer(s)</p>
+      <button
+        type="button"
+        onClick={() => onSceneChange({ ...scene, layers: [...scene.layers, { id: 'new' }] })}
+      >
+        Change the drawing
+      </button>
+    </>
+  ),
+}));
 
 const SERIES_ID = '6730f2c4d5e6f7a8b9c0d1e2';
 const EPISODE_ID = '6730f7d1e2f3a4b5c6d7e8f9';
@@ -66,7 +81,7 @@ const EPISODE = {
 
 const PLACEHOLDERS = {
   notes: 'Notes step for episode 3',
-  draw: 'Coming soon (Task 117)',
+  draw: 'Drawing with 1 layer(s)',
   panels: 'Coming soon (Task 123)',
   preview: 'Coming soon (Task 165)',
   publish: 'Coming soon (Task 176)',
@@ -192,6 +207,32 @@ describe('EpisodeWorkspace steps', () => {
     expect(currentStepLinks()[0].textContent).toBe('4. Preview');
     expect(getEpisode).toHaveBeenCalledTimes(1);
     expect(getSeries).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the drawing while the user visits another step', async () => {
+    await renderLoaded(`/episodes/${EPISODE_ID}/draw`);
+    fireEvent.click(screen.getByRole('button', { name: 'Change the drawing' }));
+    expect(screen.getByText('Drawing with 2 layer(s)')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('link', { name: '1. Notes' }));
+    await act(async () => {});
+    expect(screen.queryByText(/^Drawing with/)).toBeNull();
+    fireEvent.click(screen.getByRole('link', { name: '2. Draw' }));
+    await act(async () => {});
+
+    expect(screen.getByText('Drawing with 2 layer(s)')).toBeTruthy();
+  });
+
+  it('starts another episode with an empty drawing', async () => {
+    await renderLoaded(`/episodes/${EPISODE_ID}/draw`);
+    fireEvent.click(screen.getByRole('button', { name: 'Change the drawing' }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open the other episode' }));
+    await act(async () => {});
+    fireEvent.click(screen.getByRole('link', { name: '2. Draw' }));
+    await act(async () => {});
+
+    expect(screen.getByText('Drawing with 1 layer(s)')).toBeTruthy();
   });
 
   it('shows "Episode N" alone for an untitled episode', async () => {

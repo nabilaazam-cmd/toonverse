@@ -6,6 +6,8 @@ import Button from '../../components/ui/Button.jsx';
 import FormError from '../../components/ui/FormError.jsx';
 import NotFound from '../../components/ui/NotFound.jsx';
 import Spinner from '../../components/ui/Spinner.jsx';
+import DrawStep from '../canvas/DrawStep.jsx';
+import { createEmptyScene } from '../canvas/utils/scene.js';
 import NotesStep from '../notes/NotesStep.jsx';
 
 // The episode workspace at /episodes/:episodeId/:step (Task 4.16), following wireframe 05:
@@ -16,6 +18,11 @@ import NotesStep from '../notes/NotesStep.jsx';
 // shown inside the same frame: moving to another step only changes the step area below the
 // stepper, and the episode is not loaded again. Opening another episode starts afresh.
 // States: loading, not found, error ("Try again" loads again), and the workspace itself.
+//
+// The drawing (Task 6.21) is kept here and not in the Draw step, because a step is removed from the page
+// when another step opens. So the drawing is still there when the user comes back from the Notes step.
+// It is only in memory: leaving the episode or reloading the page loses it. Phase 7 gives every panel its
+// own drawing, and Phase 8 saves them.
 //
 // Not found: the API answers a missing episode and someone else's episode the same way
 // (404 NOT_FOUND), and a badly formatted id with 400 VALIDATION_ERROR. All of them (and a
@@ -53,10 +60,11 @@ function StepPlaceholder({ step }) {
 
 // The five steps, in order. slug is the last part of the address; task is the task that builds
 // the step. Each later task replaces its step's placeholder with the real component, which gets
-// the step, the loaded episode and its series. Notes is the real step (Task 5.4).
+// the step, the loaded episode and its series, and the drawing with the function that changes it.
+// Notes (Task 5.4) and Draw (Task 6.21) are the real steps.
 export const STEPS = [
   { slug: 'notes', label: 'Notes', task: '098', component: NotesStep },
-  { slug: 'draw', label: 'Draw', task: '117', component: StepPlaceholder },
+  { slug: 'draw', label: 'Draw', task: '117', component: DrawStep },
   { slug: 'panels', label: 'Panels', task: '123', component: StepPlaceholder },
   { slug: 'preview', label: 'Preview', task: '165', component: StepPlaceholder },
   { slug: 'publish', label: 'Publish', task: '176', component: StepPlaceholder },
@@ -109,6 +117,8 @@ function WorkspaceContent({ episodeId, stepIndex }) {
   const [status, setStatus] = useState('loading');
   const [episode, setEpisode] = useState(null);
   const [series, setSeries] = useState(null);
+  // The episode's one drawing, in the scene format of docs/data-model.md.
+  const [scene, setScene] = useState(() => createEmptyScene());
   // Changing this number runs the loading effect again ("Try again").
   const [attempt, setAttempt] = useState(0);
 
@@ -215,7 +225,13 @@ function WorkspaceContent({ episodeId, stepIndex }) {
               <h2 id="workspace-step-heading" className="text-lg font-bold">
                 {step.label}
               </h2>
-              <StepComponent step={step} episode={episode} series={series} />
+              <StepComponent
+                step={step}
+                episode={episode}
+                series={series}
+                scene={scene}
+                onSceneChange={setScene}
+              />
             </section>
           </>
         )}

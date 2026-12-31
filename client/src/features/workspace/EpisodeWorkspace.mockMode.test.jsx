@@ -14,6 +14,12 @@ import EpisodeWorkspace, { EpisodeWorkspaceRedirect, STEPS } from './EpisodeWork
 // as the real API does; the real server check is FYP 2 work.
 vi.mock('../../mocks/mockMode.js', () => ({ USE_MOCKS: true }));
 
+// jsdom has no canvas to draw on, so a stand-in takes the place of the canvas editor in the Draw step.
+// The real editor is tested in features/canvas.
+vi.mock('../canvas/CanvasEditor.jsx', () => ({
+  default: ({ scene }) => <p>Canvas editor, {scene.width} pixels wide</p>,
+}));
+
 // Episode 1 of Moonlit Bakery, owned by the demo user Ayesha (seriesMocks.js). It is the
 // series' last saved episode, so the dashboard shows "Continue: Episode 1" for it.
 const MOONLIT_EPISODE_1 = '6730f3e6f7a8b9c0d1e2f3a4';
@@ -103,6 +109,7 @@ describe('Episode workspace with the mock series module (FYP 1)', () => {
 
     fireEvent.click(screen.getByRole('link', { name: '2. Draw' }));
     expect(await screen.findByRole('region', { name: 'Draw' })).toBeTruthy();
+    expect(screen.getByText('Canvas editor, 800 pixels wide')).toBeTruthy();
     fireEvent.click(screen.getByRole('link', { name: '1. Notes' }));
 
     const reloaded = await screen.findByLabelText('Episode notes');

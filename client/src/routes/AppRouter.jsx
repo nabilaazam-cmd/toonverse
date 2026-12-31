@@ -5,7 +5,6 @@ import DiscoverPage from '../features/discover/DiscoverPage.jsx';
 import SeriesReaderPage from '../features/reader/SeriesReaderPage.jsx';
 import ReaderView from '../features/reader/ReaderView.jsx';
 import FavoritesPage from '../features/favorites/FavoritesPage.jsx';
-import CanvasSpike from '../features/canvas/spike/CanvasSpike.jsx';
 import RegisterPage from '../features/auth/RegisterPage.jsx';
 import LoginPage from '../features/auth/LoginPage.jsx';
 import ProfilePage from '../features/profile/ProfilePage.jsx';
@@ -44,8 +43,6 @@ const router = createBrowserRouter([
       { path: '/read/episodes/:episodeId', element: <ReaderView /> },
       { path: '/register', element: <RegisterPage /> },
       { path: '/login', element: <LoginPage /> },
-      // Temporary developer page for the task 6.1 drawing spike; removed when the real editor exists.
-      { path: '/dev/canvas-spike', element: <CanvasSpike /> },
       {
         // Logged-in users only: everyone else is sent to /login?next=...
         // The placeholders are replaced by the real pages in later tasks.
