@@ -96,13 +96,18 @@ export default function DiscoverPage() {
               Explore webcomics, meet new creators, and find stories
               worth reading. Your next adventure starts here.
             </p>
-            <Button
-              type="button"
-              disabled
-              className="mt-7 bg-[#EF6C4A] text-white hover:bg-[#EF6C4A]"
-            >
-              Create a comic · Coming soon
-            </Button>
+            <div className="mt-7 flex flex-wrap items-center gap-3">
+              <Button type="button" disabled className="bg-[#EF6C4A] text-white hover:bg-[#EF6C4A]">
+                Create a comic · Coming soon
+              </Button>
+              {/* Shown to everyone: drawing without an account (Task 6.22). */}
+              <Link
+                to="/sandbox"
+                className="rounded border border-[#33241D] bg-white px-4 py-2 text-sm font-semibold hover:bg-[#FFFAF6] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#33241D]"
+              >
+                Try the canvas (sandbox)
+              </Link>
+            </div>
           </div>
         </div>
       </section>
